@@ -84,6 +84,7 @@ cloudflared 未安装；/kaggle/temp 不存在
 - **会话重置后 marker 残留、venv 丢失**：`packctl` 原逻辑只看 marker 版本，会跳过安装；已改为同时检查 venv 是否存在，缺失时自动重装。
 - **venv 目录还在但 `bin/python` 丢失**：`packctl` 进一步改为检查 venv 解释器是否可执行；目录存在但解释器缺失时会删除并重建。
 - **半成品 venv 修复验证**：WSL 中用空 `venvs/core` + marker 模拟“目录存在、解释器缺失”，`packctl install --packs core --execute --yes --skip-apt --skip-pip` 成功删除并重建 venv（`bin/python` 可执行、marker 重写）。
+- **共享 venv 的依赖补装**：`core` 重建后，`advisor` 共用同一 venv 但 marker 仍显示已安装；`packctl` 现在对 `core` 检查 `import yaml`、`advisor` 检查 `import fastapi`、训练包检查 `import swift`，关键依赖缺失时自动补装，并支持共享 venv 重建时连带重装。
 - **`CF_TUNNEL_TOKEN` 无效**：用户把 Cloudflare 页面复制的整条 `cloudflared.exe service install ...` 命令贴进了 Secret；Secret 应只保留 `eyJ...` 开头的 token 本身。`start_cloudflared.sh` 已增加格式校验（`eyJ` 前缀、无空格/换行）。
 - 用户遇到的 `bash: .../bootstrap.sh --dry-run --tunnel none: No such file or directory` 是 shell 引号问题：`bash "脚本路径 --参数"` 会把参数当文件名；应写成 `bash "脚本路径" --dry-run --tunnel none`，或用 `%%bash` + `cd` 后执行 `bash scripts/kaggle/bootstrap.sh --dry-run --tunnel none`。
 

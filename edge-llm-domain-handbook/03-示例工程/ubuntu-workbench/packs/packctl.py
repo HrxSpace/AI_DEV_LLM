@@ -161,6 +161,14 @@ def venv_has_python(vp: Optional[Path]) -> bool:
     return (vp / "bin" / "python").exists() or (vp / "Scripts" / "python.exe").exists()
 
 
+def module_importable(vp: Optional[Path], module: Optional[str]) -> bool:
+    if not vp or not module or not venv_has_python(vp):
+        return True
+    probe = subprocess.run([str(vp / "bin" / "python"), "-c", f"import {module}"],
+                           capture_output=True, text=True)
+    return probe.returncode == 0
+
+
 def _pack_commands(m: Dict[str, Any]) -> List[str]:
     cmds: List[str] = []
     apt = m.get("system_packages") or []
@@ -360,16 +368,25 @@ def cmd_install(args: argparse.Namespace) -> int:
     print(f"准备安装 {len(order)} 个能力包：{', '.join(order)}")
     print("警告：pip 安装可能下载数 GB；训练包会安装 CUDA 版 torch。按 Ctrl+C 可中止。")
     installed = []
+    # 共享 venv 被重建时，所有共用该 venv 的包都要补装（例如 core 与 advisor）
+    rebuild_venvs = set()
+    for pid in order:
+        vp = venv_path(manifests[pid])
+        if vp and not venv_has_python(vp):
+            rebuild_venvs.add(str(vp))
     for pid in order:
         mk = read_marker(pid)
         vp = venv_path(manifests[pid])
-        venv_missing = bool(vp and not venv_has_python(vp))
+        import_bad = bool(manifests[pid].get("import_check")
+                          and vp and venv_has_python(vp)
+                          and not module_importable(vp, manifests[pid].get("import_check")))
+        venv_missing = bool(vp and (not venv_has_python(vp) or str(vp) in rebuild_venvs or import_bad))
         if mk and not args.reinstall:
             if mk.get("version") == manifests[pid].get("version") and not venv_missing:
                 print(f"\n===== 跳过已安装 {pid}（版本一致；如需重装加 --reinstall）=====")
                 continue
             if venv_missing:
-                print(f"\n===== {pid} 的 venv 丢失（marker 还在），重新安装 =====")
+                print(f"\n===== {pid} 的 venv/关键依赖缺失（marker 还在），重新安装 =====")
             else:
                 print(f"\n===== {pid} 清单版本变化：{mk.get('version')} → {manifests[pid].get('version')}，重新安装 =====")
                 if manifests[pid].get("purge_on_upgrade"):

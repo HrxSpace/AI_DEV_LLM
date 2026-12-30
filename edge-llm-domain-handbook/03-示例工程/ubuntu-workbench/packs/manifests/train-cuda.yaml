@@ -7,6 +7,7 @@ version: "2026-12-r2"
 purge_on_upgrade: true
 license: "Apache-2.0（ms-swift / twinkle）等"
 python: ">=3.10,<3.14"
+import_check: "swift"
 system_packages: [build-essential, ninja-build, pkg-config, libopenmpi-dev, libaio-dev]
 pip_groups:
   - index_url: "https://download.pytorch.org/whl/cu124"

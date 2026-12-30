@@ -6,6 +6,7 @@ depends_on: []
 version: "2026-12"
 license: "Apache-2.0 / MIT / BSD（各依赖）"
 python: ">=3.10,<3.14"
+import_check: "yaml"
 system_packages: [git, curl, ca-certificates, build-essential, python3-venv, python3-pip, libssl-dev]
 pip_groups:
   - packages: ["PyYAML>=6.0", "requests>=2.31", "huggingface_hub>=0.24", "safetensors>=0.4", "tqdm>=4.66"]

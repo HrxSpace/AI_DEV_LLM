@@ -7,6 +7,7 @@ version: "2026-12-r2"
 purge_on_upgrade: true
 license: "Apache-2.0（ms-swift / twinkle）"
 python: ">=3.10,<3.14"
+import_check: "swift"
 system_packages: []
 pip_groups:
   - packages:
