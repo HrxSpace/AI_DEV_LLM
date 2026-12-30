@@ -3,12 +3,17 @@ name: 远程训练客户端（twinkle/ms-swift remote）
 kind: pip
 venv: train-client
 depends_on: [core]
-version: "2026-12"
+version: "2026-12-r2"
+purge_on_upgrade: true
 license: "Apache-2.0（ms-swift / twinkle）"
 python: ">=3.10,<3.14"
 system_packages: []
 pip_groups:
-  - packages: ["ms-swift", "twinkle"]
+  - packages:
+      - "git+https://github.com/modelscope/twinkle.git@dev-swift-v5"
+      - "git+https://github.com/modelscope/twinkle.git@dev-swift-v5#subdirectory=twinkle_cs/client"
+      - "git+https://github.com/modelscope/ms-swift.git@dev-swift-v5"
+      - "qwen_vl_utils"
 external: []
 manual_steps:
   - "本机无 GPU 时，把训练任务发到自建 twinkle-server 或云 GPU；服务端需安装 train-cuda。"

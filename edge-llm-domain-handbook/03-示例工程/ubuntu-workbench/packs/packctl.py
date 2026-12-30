@@ -351,9 +351,17 @@ def cmd_install(args: argparse.Namespace) -> int:
     print("警告：pip 安装可能下载数 GB；训练包会安装 CUDA 版 torch。按 Ctrl+C 可中止。")
     installed = []
     for pid in order:
-        if read_marker(pid) and not args.reinstall:
-            print(f"\n===== 跳过已安装 {pid}（marker 已存在；如需重装加 --reinstall）=====")
-            continue
+        mk = read_marker(pid)
+        if mk and not args.reinstall:
+            if mk.get("version") == manifests[pid].get("version"):
+                print(f"\n===== 跳过已安装 {pid}（版本一致；如需重装加 --reinstall）=====")
+                continue
+            print(f"\n===== {pid} 清单版本变化：{mk.get('version')} → {manifests[pid].get('version')}，重新安装 =====")
+            if manifests[pid].get("purge_on_upgrade"):
+                vp = venv_path(manifests[pid])
+                if vp and vp.exists():
+                    shutil.rmtree(vp, ignore_errors=True)
+                    print(f"已清理旧 venv：{vp}")
         print(f"\n===== 安装 {pid} =====")
         installed.append(_install_pack(manifests[pid], args, env))
     print("\n== 完成 ==")

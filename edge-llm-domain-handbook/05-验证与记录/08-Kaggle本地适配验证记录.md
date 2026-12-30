@@ -77,6 +77,7 @@ cloudflared 未安装；/kaggle/temp 不存在
 - **cloudflared 未安装**：正常；使用 `bootstrap.sh --tunnel quick/named` 时会安装。
 - **`/kaggle/temp` 不存在**：只是警告；缓存可放 `/kaggle/working` 或自行创建目录。
 - **首次 `bootstrap.sh` 在 core venv 处失败**：Kaggle 镜像缺少 `ensurepip`，`python3 -m venv` 报 ensurepip 失败；`bootstrap.sh` 已增加自动安装用户级 `virtualenv` 的兜底（`pip install --user --break-system-packages virtualenv`），`packctl` 随后用 virtualenv 建 venv，并会自动删除/重建上次失败留下的半成品 venv；若 pip 也不可用，再 `apt-get install -y python3-venv`。
+- **第二次 bootstrap 已安装 core/advisor/train-kaggle，但 TrainBench 启动失败**：`train-kaggle` 从 PyPI 装了 `ms-swift 4.6.2` 与 `twinkle 0.0.5`；TrainBench 要求 ms-swift 5.0+，日志：`ms-swift 4.6.2 is too old (5.0+ required)`。PyPI 目前只有 4.6.2；已改为从 GitHub `dev-swift-v5` 安装 `twinkle-kit`、`twinkle-client`、`ms-swift`（清单版本 `2026-12-r2`），并在 `packctl` 中加入“清单版本变化时清理旧 venv 重建”。
 - 用户遇到的 `bash: .../bootstrap.sh --dry-run --tunnel none: No such file or directory` 是 shell 引号问题：`bash "脚本路径 --参数"` 会把参数当文件名；应写成 `bash "脚本路径" --dry-run --tunnel none`，或用 `%%bash` + `cd` 后执行 `bash scripts/kaggle/bootstrap.sh --dry-run --tunnel none`。
 
 ---
@@ -142,7 +143,7 @@ for f in scripts/*.sh scripts/kaggle/*.sh; do bash -n "$f"; done
 
 ## 6. 未验证边界（汇总）
 
-- Kaggle 上的 `bootstrap.sh`、`train-kaggle` 安装与后续训练（`check_kaggle.sh` 已通过）；
+- Kaggle 上 `train-kaggle` 正确版本（ms-swift 5 dev）安装与后续训练（旧版已装但 TrainBench 启动失败；`check_kaggle.sh` 已通过）；
 - `train-kaggle` 在 Kaggle 上的实际安装（系统 torch 复用）；
 - ms-swift FP16 + SDPA 的 4B LoRA 训练、显存/NaN/OOM；
 - 2×T4 双卡 9B（DeepSpeed/FSDP）；

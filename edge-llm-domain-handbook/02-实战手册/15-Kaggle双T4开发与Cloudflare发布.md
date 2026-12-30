@@ -187,6 +187,7 @@ bash scripts/kaggle/bootstrap.sh --tunnel none
 - `check_kaggle.sh`（可用 `--skip-check` 跳过）；
 - 若 `ensurepip` 不可用且没有 `virtualenv`，尝试用 `python3 -m pip install --user --break-system-packages virtualenv` 安装兜底；仍失败则需先 `apt-get install python3-venv`；
 - `packctl install --packs core,advisor,train-kaggle --execute --yes --skip-apt`；
+- `train-kaggle` 从 GitHub `dev-swift-v5` 安装 **ms-swift 5 / twinkle-kit / twinkle-client**（PyPI 目前只有 ms-swift 4.6.2，TrainBench 会报 “too old”）；清单版本 `2026-12-r2`，升级时会清理旧 venv 重建；
 - 如无 Node，下载 Node 22 用户级 tarball 到 `$EDGE_HOME/node`；
 - `npm install -g --prefix $EDGE_HOME/npm @modelscope/trainbench`；
 - 启动 Advisor（127.0.0.1:8765）和 TrainBench（127.0.0.1:3000）；
@@ -338,6 +339,7 @@ TUNNEL_MODE=named bash scripts/kaggle/bootstrap.sh \
 | `bf16_supported=False` 或 `True` | T4 上 False 正常；True 可能是 PyTorch 模拟 | 不要用 bf16/FA2；统一用 FP16 + SDPA/eager |
 | `flash_attention_2` 报错 | T4 不支持 | `--attn_impl sdpa` 或 `eager` |
 | `train-kaggle` 安装失败 | 系统 torch 版本/依赖冲突 | 先 `python -c "import torch"`；按 ms-swift 安装矩阵调整；不要重复装 torch |
+| TrainBench 报 `ms-swift 4.6.2 is too old (5.0+ required)` | 旧清单从 PyPI 装了 ms-swift 4.6.2 | 更新到 `train-kaggle` 清单 `2026-12-r2`（git `dev-swift-v5`）；`git pull` 后重跑 bootstrap，packctl 会清理旧 venv 并重装 |
 | TrainBench 启动失败 | 没有 ms-swift / Node / 端口 | 看 `state/logs/trainbench.log`；确认 `train-kaggle`、`node --version`、端口 |
 | 页面 502/超时 | Kaggle 会话停止/隧道断开 | 重启服务与隧道；Kaggle 不是常驻服务器 |
 | Vite 报 Host 不允许 | 隧道域名未加入 allowlist | 设置 `WORKBENCH_HOST`/`TRAINBENCH_ALLOWED_HOSTS` |
@@ -381,4 +383,4 @@ TUNNEL_MODE=named bash scripts/kaggle/bootstrap.sh \
 
 ---
 
-> **边界声明**：本文的 Kaggle 双 T4、Cloudflare Tunnel/Access 步骤是本地优先适配后的操作手册；截至 2026-12-30，本地验证了脚本语法、Advisor T4 规则、bootstrap 干跑和 Advisor 启动/停止；用户已在 Kaggle 上跑通 `check_kaggle.sh`（2×T4、Python 3.13、torch 2.11+cu130，0 失败/3 警告），但 **bootstrap、`train-kaggle` 安装、FP16+SDPA 训练、TrainBench 与 Cloudflare 隧道尚未完成**。后续结果请写回 `05-验证与记录/08-Kaggle本地适配验证记录.md`。
+> **边界声明**：本文的 Kaggle 双 T4、Cloudflare Tunnel/Access 步骤是本地优先适配后的操作手册；截至 2026-12-30，本地验证了脚本语法、Advisor T4 规则、bootstrap 干跑和 Advisor 启动/停止；用户已在 Kaggle 上跑通 `check_kaggle.sh`（2×T4、Python 3.13、torch 2.11+cu130，0 失败/3 警告），并完成 core/advisor/train-kaggle 安装；**TrainBench 因旧清单安装 ms-swift 4.6.2 未启动，已改用 git `dev-swift-v5`（清单 2026-12-r2）；FP16+SDPA 训练、TrainBench 启动与 Cloudflare 隧道仍待验证**。后续结果请写回 `05-验证与记录/08-Kaggle本地适配验证记录.md`。

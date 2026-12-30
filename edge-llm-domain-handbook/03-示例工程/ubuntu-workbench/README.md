@@ -263,7 +263,7 @@ curl -s -X POST http://127.0.0.1:8765/api/recommend \
 ### 尚未验证（必须明确）
 
 - **本机 GPU 训练**：`train-cuda` 的 CUDA wheel、ms-swift 5 安装、Qwen3.5-4B LoRA 实跑，未在 GPU 机器执行；
-- **Kaggle 2×T4**：`train-kaggle` 安装、FP16+SDPA 训练、双卡 9B、TrainBench 容器内启动未实际验证；
+- **Kaggle 2×T4**：`check_kaggle.sh` 与 core/advisor/train-kaggle 安装已由用户跑通；TrainBench 因旧清单 ms-swift 4.6.2 未启动，已改为 git `dev-swift-v5`（清单 2026-12-r2）待重装验证；FP16+SDPA 训练、双卡 9B 未验证；
 - **Cloudflare Tunnel/Access**：Quick/Named Tunnel 与 Access 策略未在 Kaggle 出站网络验证；
 - **TrainBench 实机启动**：Node 安装、npm 包启动、与 ms-swift 的联动、任务页面、导出/部署页面，未在 Ubuntu 上实际跑通；
 - **systemd 单元**：未在真实登录会话中 `enable --start`；
