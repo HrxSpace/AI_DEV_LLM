@@ -75,6 +75,8 @@ Kaggle Notebook（Ubuntu 24.04.4 LTS，2×T4 16GB）
 - 具体 ms-swift 参数名/默认值以当前版本 `--help` 为准；如果 FP16 出现溢出/NaN，降低学习率/序列长度，或改用 `eager` 排查。
 - 本工程的 Advisor 已支持 T4 识别：`training_machine.gpu` 含 `T4`/`Turing` 或 `compute_capability=7.5` 时，`training_plan` 输出 `precision=float16`、`attn_impl=sdpa`、`method=lora_fp16`，并推荐 `train-kaggle` 能力包。
 
+> **Kaggle 2026-12 实测注意**：Kaggle 镜像可能是 Python 3.13 + torch 2.11+cu130；在 T4 上 `torch.cuda.is_bf16_supported()` 可能返回 `True`，这通常是 PyTorch 的模拟/兼容行为，**不代表 T4 有原生 BF16/FlashAttention-2**。仍按 FP16 + SDPA/eager 执行；`packctl` 已把允许的 Python 范围放宽到 3.10–3.13。
+
 ### 3.2 显存与模型档位
 
 | 模型 | 训练方法 | 单 T4 16GB | 2×T4 32GB | 备注 |
@@ -167,8 +169,8 @@ cd /kaggle/working/AI_DEV_LLM/edge-llm-domain-handbook/03-示例工程/ubuntu-wo
 bash scripts/kaggle/check_kaggle.sh
 ```
 
-预期：Ubuntu 24.04、2×T4、CUDA torch 可用、`bf16_supported: False`；失败项先修复。  
-注意：T4 的 `bf16_supported` 为 False 是**预期**，不是故障；训练用 FP16 + SDPA。
+预期：Ubuntu 24.04、2×T4、CUDA torch 可用、`capability=(7,5)`；失败项先修复。  
+注意：T4 上 `bf16_supported` 可能显示 `False`，也可能因 PyTorch 模拟显示 `True`；**都不要据此使用 bf16/FA2**，训练用 FP16 + SDPA/eager。
 
 ### 5.3 一键引导（推荐先不启隧道）
 
@@ -316,7 +318,7 @@ TUNNEL_MODE=named bash scripts/kaggle/bootstrap.sh \
 
 ### 7.2 Kaggle 待验证（不要声称已通过）
 
-- Kaggle 2×T4 实际环境、`bf16_supported=False`；
+- Kaggle 2×T4 上的实际训练/导出（`check_kaggle.sh` 已由用户跑通；训练待验证）；
 - `train-kaggle` 在 Kaggle 上的完整安装（复用系统 torch）；
 - ms-swift FP16 + SDPA 的 4B LoRA 训练、显存/稳定性；
 - 2×T4 双卡 9B（DeepSpeed/FSDP）；
@@ -332,7 +334,7 @@ TUNNEL_MODE=named bash scripts/kaggle/bootstrap.sh \
 | 现象 | 原因 | 处理 |
 | --- | --- | --- |
 | `check_kaggle.sh` 报 1 张 GPU | Notebook Accelerator 没选 T4 x2 | Settings → Accelerator → GPU T4 x2 |
-| `bf16_supported=False` | T4 正常 | 用 FP16 + SDPA；不要用 bf16/FA2 |
+| `bf16_supported=False` 或 `True` | T4 上 False 正常；True 可能是 PyTorch 模拟 | 不要用 bf16/FA2；统一用 FP16 + SDPA/eager |
 | `flash_attention_2` 报错 | T4 不支持 | `--attn_impl sdpa` 或 `eager` |
 | `train-kaggle` 安装失败 | 系统 torch 版本/依赖冲突 | 先 `python -c "import torch"`；按 ms-swift 安装矩阵调整；不要重复装 torch |
 | TrainBench 启动失败 | 没有 ms-swift / Node / 端口 | 看 `state/logs/trainbench.log`；确认 `train-kaggle`、`node --version`、端口 |
@@ -350,7 +352,7 @@ TUNNEL_MODE=named bash scripts/kaggle/bootstrap.sh \
 - [ ] 本地 22 项 Advisor 测试 + 原 18 项测试 + QA 通过
 - [ ] 本地 `scripts/kaggle/*.sh` 语法/干跑通过
 - [ ] 本地 git 提交完成；远端 `git@github.com:HrxSpace/AI_DEV_LLM.git`
-- [ ] Kaggle 克隆成功；`check_kaggle.sh` 显示 2×T4、CUDA、`bf16_supported=False`
+- [ ] Kaggle 克隆成功；`check_kaggle.sh` 显示 2×T4、CUDA、`capability=(7,5)`；`bf16_supported` 无论 False/True 都不影响 FP16 方案
 - [ ] `bootstrap.sh --tunnel none` 成功；Advisor/TrainBench 容器内可访问
 - [ ] 4B FP16 LoRA 单卡跑通；记录显存/耗时/稳定性
 - [ ] 9B 双卡（可选）跑通/记录问题
@@ -378,4 +380,4 @@ TUNNEL_MODE=named bash scripts/kaggle/bootstrap.sh \
 
 ---
 
-> **边界声明**：本文的 Kaggle 双 T4、Cloudflare Tunnel/Access 步骤是本地优先适配后的操作手册；截至 2026-12-30，本地只验证了脚本语法、Advisor T4 规则、bootstrap 干跑和 Advisor 启动/停止，**尚未在 Kaggle 2×T4 上实际训练/建隧道**。首次 Kaggle 验证后，请把结果写回 `05-验证与记录/` 并更新本文。
+> **边界声明**：本文的 Kaggle 双 T4、Cloudflare Tunnel/Access 步骤是本地优先适配后的操作手册；截至 2026-12-30，本地验证了脚本语法、Advisor T4 规则、bootstrap 干跑和 Advisor 启动/停止；用户已在 Kaggle 上跑通 `check_kaggle.sh`（2×T4、Python 3.13、torch 2.11+cu130，0 失败/3 警告），但 **bootstrap、`train-kaggle` 安装、FP16+SDPA 训练、TrainBench 与 Cloudflare 隧道尚未完成**。后续结果请写回 `05-验证与记录/08-Kaggle本地适配验证记录.md`。

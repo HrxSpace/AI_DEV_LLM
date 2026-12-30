@@ -5,7 +5,7 @@ venv: train-client
 depends_on: [core]
 version: "2026-12"
 license: "Apache-2.0（ms-swift / twinkle）"
-python: ">=3.10,<3.13"
+python: ">=3.10,<3.14"
 system_packages: []
 pip_groups:
   - packages: ["ms-swift", "twinkle"]

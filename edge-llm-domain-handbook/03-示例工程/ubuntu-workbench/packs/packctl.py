@@ -129,7 +129,7 @@ def environment() -> Dict[str, Any]:
     cmds = {c: bool(shutil.which(c)) for c in ("python3", "git", "curl", "sudo", "apt-get", "uv", "nvidia-smi")}
     return {
         "os": name, "is_ubuntu": is_ubuntu, "kernel": platform.release(), "arch": platform.machine(),
-        "python": py, "python_ok": (sys.version_info >= (3, 10) and sys.version_info < (3, 13)),
+        "python": py, "python_ok": (sys.version_info >= (3, 10) and sys.version_info < (3, 14)),
         "gpus": gpus, "nvidia_smi": bool(shutil.which("nvidia-smi")), "disk_free_gb": free_gb,
         "commands": cmds, "state_dir": str(STATE_DIR),
     }
@@ -199,7 +199,7 @@ def make_plan(ids: List[str], manifests: Dict[str, Dict[str, Any]], env: Optiona
     if not env["is_ubuntu"]:
         warnings.append(f"当前系统不是 Ubuntu（{env['os']}）；只能生成计划，不要执行 install。")
     if not env["python_ok"]:
-        warnings.append(f"当前 Python {env['python']} 不在 3.10–3.12 范围；请改用系统 python3.10/3.11/3.12 建 venv。")
+        warnings.append(f"当前 Python {env['python']} 不在 3.10–3.13 范围；请改用系统 python3.10/3.11/3.12/3.13 建 venv。")
     if any(p["gpu_required"] for p in packs) and not env["nvidia_smi"]:
         warnings.append("所选能力包需要 NVIDIA GPU，但未检测到 nvidia-smi；请先装驱动或改用 train-client + 云 GPU。")
     if any(p["gpu_required"] for p in packs) and env["nvidia_smi"] and not env["gpus"]:
@@ -261,7 +261,7 @@ def _install_pack(m: Dict[str, Any], args: argparse.Namespace, env: Dict[str, An
     if m.get("gpu_required") and not env["nvidia_smi"] and not args.force:
         raise PackError(f"{pid} 需要 NVIDIA GPU；未检测到 nvidia-smi。装好驱动后重试，或加 --force 跳过检查。")
     if not env["python_ok"] and not args.force:
-        raise PackError(f"Python {env['python']} 不在 3.10–3.12；请切换后重试，或加 --force。")
+        raise PackError(f"Python {env['python']} 不在 3.10–3.13；请切换后重试，或加 --force。")
     vp = venv_path(m)
     # 1) apt
     apt = m.get("system_packages") or []

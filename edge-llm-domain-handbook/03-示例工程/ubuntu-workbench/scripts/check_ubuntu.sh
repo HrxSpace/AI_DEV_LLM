@@ -41,10 +41,10 @@ if [ -z "$PY" ]; then
   fail "未找到 python3；先运行 install_prereqs.sh。"
 else
   printf "python3：%s（%s）\n" "$PY" "$(python3 --version 2>&1)"
-  if python3 -c 'import sys; raise SystemExit(0 if (3,10) <= sys.version_info[:2] < (3,13) else 1)'; then
-    pass "Python 版本在 3.10–3.12 范围。"
+  if python3 -c 'import sys; raise SystemExit(0 if (3,10) <= sys.version_info[:2] < (3,14) else 1)'; then
+    pass "Python 版本在 3.10–3.13 范围。"
   else
-    fail "Python 需 3.10–3.12；当前 $(python3 --version 2>&1)。"
+    fail "Python 需 3.10–3.13；当前 $(python3 --version 2>&1)。"
   fi
   if python3 -c 'import venv' >/dev/null 2>&1; then pass "venv 模块可用。"; else fail "venv 模块不可用；安装 python3-venv。"; fi
   if python3 -m ensurepip --version >/dev/null 2>&1; then

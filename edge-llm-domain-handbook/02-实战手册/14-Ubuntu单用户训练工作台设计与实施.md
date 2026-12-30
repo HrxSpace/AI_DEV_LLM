@@ -644,7 +644,7 @@ cd ~/edge-workbench/ubuntu-workbench
 bash scripts/check_ubuntu.sh
 ```
 
-预期：Ubuntu、Python 3.10–3.12、磁盘、网络通过；无 GPU/Node/Docker 是警告。若 `ensurepip` 失败，先：
+预期：Ubuntu、Python 3.10–3.13、磁盘、网络通过；无 GPU/Node/Docker 是警告。若 `ensurepip` 失败，先：
 
 ```bash
 sudo apt-get update
@@ -901,7 +901,7 @@ loginctl enable-linger "$USER"
 | `nvidia-smi` 不存在 | 驱动未装/未重启 | Ubuntu 附加驱动/NVIDIA 文档；装完重启；无 GPU 用 train-client |
 | `python3 -m venv` 报 ensurepip 不存在 | 缺 `python3-venv` | `sudo apt-get install -y python3-venv`；或 `python3 -m pip install --user virtualenv`（packctl 兜底） |
 | `install --execute` 报非 Ubuntu | 系统不是 Ubuntu | 用 Ubuntu 22.04/24.04；或仅 plan；`--force` 仅测试 |
-| `train-cuda` 安装失败 | CUDA wheel/驱动/Python 版本不匹配 | 查 `nvidia-smi`、Python 3.10–3.12；按 PyTorch 官方矩阵改 `index_url`；先装驱动 |
+| `train-cuda` 安装失败 | CUDA wheel/驱动/Python 版本不匹配 | 查 `nvidia-smi`、Python 3.10–3.13；按 PyTorch 官方矩阵改 `index_url`；先装驱动 |
 | TrainBench 启动检查 ms-swift 失败 | 当前 Python 无 `ms-swift >=5.0` | 激活 `train-cuda`/`train-client` venv；确认 `import swift`；重装包 |
 | 训练 CUDA OOM | 4B/9B 显存估算偏乐观/序列长/视觉 token | 降 `max_length`/batch、开梯度检查点、换小模型；Qwen3.5 不建议 QLoRA |
 | 端口 3000/8765 被占用 | 旧进程/其他服务 | `ss -ltnp` 查看；改 `PORT`/`ADVISOR_PORT`；停旧进程 |

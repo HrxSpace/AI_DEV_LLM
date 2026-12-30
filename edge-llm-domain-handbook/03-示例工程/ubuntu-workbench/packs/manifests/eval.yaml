@@ -5,7 +5,7 @@ venv: eval
 depends_on: [core]
 version: "2026-12"
 license: "Apache-2.0 / MIT / BSD（各依赖）"
-python: ">=3.10,<3.13"
+python: ">=3.10,<3.14"
 system_packages: []
 pip_groups:
   - packages: ["datasets>=3.0", "evaluate>=0.4", "scikit-learn>=1.5", "jieba>=0.42", "rouge-score>=0.1.2", "bert-score>=0.3.13"]

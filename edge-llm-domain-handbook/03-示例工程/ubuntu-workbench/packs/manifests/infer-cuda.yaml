@@ -5,7 +5,7 @@ venv: infer-cuda
 depends_on: [core]
 version: "2026-12"
 license: "Apache-2.0（vLLM）"
-python: ">=3.10,<3.13"
+python: ">=3.10,<3.14"
 system_packages: [build-essential, python3-dev]
 pip_groups:
   - index_url: "https://download.pytorch.org/whl/cu124"

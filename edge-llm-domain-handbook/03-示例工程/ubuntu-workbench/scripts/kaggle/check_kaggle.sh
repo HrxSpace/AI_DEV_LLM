@@ -46,6 +46,11 @@ section "PyTorch / BF16 能力"
 if ! have python3; then
   fail "未找到 python3。"
 else
+  if python3 -c 'import sys; raise SystemExit(0 if (3,10) <= sys.version_info[:2] < (3,14) else 1)' >/dev/null 2>&1; then
+    pass "Python 在 3.10–3.13 范围（Kaggle 2026-12 为 3.13）。"
+  else
+    fail "Python 需 3.10–3.13；当前 $(python3 --version 2>&1)。"
+  fi
   python3 - <<'PY' || true
 import sys
 print("python:", sys.version.split()[0])
@@ -58,6 +63,11 @@ try:
         print("device0:", torch.cuda.get_device_name(0))
         print("capability0:", torch.cuda.get_device_capability(0))
         print("bf16_supported:", torch.cuda.is_bf16_supported())
+        try:
+            print("bf16_supported(including_emulation=False):",
+                  torch.cuda.is_bf16_supported(including_emulation=False))
+        except TypeError:
+            print("bf16_supported(including_emulation=False): n/a")
 except Exception as exc:
     print("torch check failed:", type(exc).__name__, exc)
 PY
@@ -66,10 +76,13 @@ PY
   else
     note "PyTorch CUDA 不可用或未安装；train-kaggle 需要 Kaggle 预装 CUDA torch。"
   fi
-  if python3 -c "import torch; assert torch.cuda.is_available(); assert not torch.cuda.is_bf16_supported()" >/dev/null 2>&1; then
-    pass "T4 预期：BF16 不受原生支持；训练请使用 FP16 + SDPA/eager（不要用 flash_attention_2）。"
+  CAP="$(python3 -c 'import torch; print(torch.cuda.get_device_capability(0)[0] if torch.cuda.is_available() else -1)' 2>/dev/null || echo -1)"
+  if [ "${CAP:--1}" -ge 8 ]; then
+    pass "Ampere+：可使用 BF16；仍需按模型/框架验证 FlashAttention-2 支持。"
+  elif [ "${CAP:--1}" -eq 7 ]; then
+    note "Turing/T4：torch.cuda.is_bf16_supported() 可能因 PyTorch 模拟返回 True，但不是原生 BF16；请用 FP16 + SDPA/eager，不要用 flash_attention_2。"
   else
-    note "请核对 BF16 支持：若为 Ampere+ 可按硬件调整；若为 T4，必须用 FP16 + SDPA/eager。"
+    note "未检测到支持的 GPU，或架构低于 Turing；训练用 FP16/CPU 需另行验证。"
   fi
 fi
 

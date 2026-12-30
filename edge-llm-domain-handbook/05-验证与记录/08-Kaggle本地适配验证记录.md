@@ -2,7 +2,7 @@
 
 > 日期：2026-12-30　|　对象：`03-示例工程/ubuntu-workbench` 的 Kaggle 本地优先适配
 > 对应文档：`02-实战手册/15-Kaggle双T4开发与Cloudflare发布.md`
-> 原则：只记录实际执行过的命令与结果；Kaggle 2×T4 与 Cloudflare 实机验证仍待完成。
+> 原则：只记录实际执行过的命令与结果；Kaggle `check_kaggle.sh` 已执行，训练与 Cloudflare 实机验证仍待完成。
 
 ---
 
@@ -12,7 +12,7 @@
 | --- | --- | --- |
 | Windows 11 + PowerShell 7 | Python 3.11.9；PyYAML/FastAPI/uvicorn | Advisor 测试、packctl plan、脚本静态检查 |
 | WSL2 Ubuntu 24.04 LTS | x86_64；7.6GB RAM；无 GPU；用户级 pip/virtualenv；已装 cloudflared 2026.12.2 | 22 项 Advisor 测试、T4 规则、start_all/stop_all、cloudflared 安装/Quick Tunnel 部分验证 |
-| Kaggle 2×T4 | 未执行 | **未验证** |
+| Kaggle 2×T4 | Ubuntu 24.04.4；2×T4 15360MiB；Python 3.13.16；torch 2.11.0+cu130；31GiB RAM；20GB `/kaggle/working`；Node 已预装 | 用户执行 `check_kaggle.sh`：0 失败/3 警告；bootstrap/训练待执行 |
 
 ---
 
@@ -55,6 +55,31 @@ feasibility_warnings:
 
 ---
 
+### 2.3 Kaggle 首次检查（用户执行，2026-12-30）
+
+实际输出摘要：
+
+```text
+Ubuntu 24.04.4 LTS；内核 6.18.67+；用户 root；HOME /root
+GPU 0/1：Tesla T4，15360 MiB，driver 580.178.04，compute capability 7.5
+GPU 数量：2
+python 3.13.16；torch 2.11.0+cu130；cuda_available True；device_count 2
+capability0 (7, 5)；bf16_supported True
+Mem 31Gi；/kaggle/working 20G；Node /tools/node/bin/node
+cloudflared 未安装；/kaggle/temp 不存在
+失败：0 | 警告：3
+```
+
+结论/处理：
+
+- **Python 3.13**：原 `packctl` 只允许 3.10–3.12，会拒绝安装；已放宽到 3.10–3.13，并同步更新 manifest/检查脚本。
+- **`bf16_supported=True`**：T4 为 Turing（capability 7.5），该值可能是 PyTorch 的模拟/兼容行为，不代表原生 BF16/FA2；仍用 **FP16 + SDPA/eager**。`check_kaggle.sh` 已改为按 compute capability 判断并提示。
+- **cloudflared 未安装**：正常；使用 `bootstrap.sh --tunnel quick/named` 时会安装。
+- **`/kaggle/temp` 不存在**：只是警告；缓存可放 `/kaggle/working` 或自行创建目录。
+- 用户遇到的 `bash: .../bootstrap.sh --dry-run --tunnel none: No such file or directory` 是 shell 引号问题：`bash "脚本路径 --参数"` 会把参数当文件名；应写成 `bash "脚本路径" --dry-run --tunnel none`，或用 `%%bash` + `cd` 后执行 `bash scripts/kaggle/bootstrap.sh --dry-run --tunnel none`。
+
+---
+
 ## 3. Packs / `train-kaggle`
 
 ```bash
@@ -88,7 +113,7 @@ for f in scripts/*.sh scripts/kaggle/*.sh; do bash -n "$f"; done
 - WSL 上 `EDGE_HOME=/home/hrx/edge-workbench bash scripts/kaggle/start_all.sh --no-trainbench --tunnel none`：
   - Advisor 启动成功，`/health` 返回 `status=ok`；
   - `stop_all.sh` 正常停止 Advisor（PID 文件/日志生效）；
-- WSL 上 `check_kaggle.sh`：按预期因无 GPU 返回 1；`torch` 未安装/无 GPU 被标记为 warning/fail，说明检查逻辑有效；**未在 2×T4 上验证**。
+- WSL 上 `check_kaggle.sh`：按预期因无 GPU 返回 1；`torch` 未安装/无 GPU 被标记为 warning/fail，说明检查逻辑有效；**Kaggle 2×T4 上已由用户跑通（见 §2.3）**。
 
 ### 4.3 cloudflared / Quick Tunnel
 
@@ -110,13 +135,13 @@ for f in scripts/*.sh scripts/kaggle/*.sh; do bash -n "$f"; done
 - 根 `.gitignore` 忽略 state/venv/模型/数据/checkpoint/日志/cloudflared/token/Kaggle 产物；
 - 根 `.gitattributes` 统一 LF/CRLF；
 - 提交内容：手册、启动工程、Kaggle/Cloudflare 脚本、T4 profile、文档、测试；
-- **已 push** 到 `origin/master`（commit `2910e31`，2026-12-30；`git status` 显示 `master...origin/master`）。
+- **已 push** 到 `origin/master`（初始提交 `2910e31`，后续文档提交也已 push；`git status` 显示 `master...origin/master`）。
 
 ---
 
 ## 6. 未验证边界（汇总）
 
-- Kaggle 2×T4 实际环境、`bf16_supported=False`；
+- Kaggle 上的 `bootstrap.sh`、`train-kaggle` 安装与后续训练（`check_kaggle.sh` 已通过）；
 - `train-kaggle` 在 Kaggle 上的实际安装（系统 torch 复用）；
 - ms-swift FP16 + SDPA 的 4B LoRA 训练、显存/NaN/OOM；
 - 2×T4 双卡 9B（DeepSpeed/FSDP）；
