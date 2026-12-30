@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# TrainBench/Vite 兼容补丁：把 debug 加入 optimizeDeps.include。
-# 背景：react-markdown -> micromark 会 import CJS 的 debug；某些 npm 全局安装布局下
-# Vite 未预打包 debug，浏览器报 "debug/src/browser.js does not provide an export named 'default'"，
-# 页面 200 但空白。补丁可重复执行。
+# TrainBench/Vite 兼容补丁：把浏览器依赖链中的 CJS 包加入 optimizeDeps.include。
+# 背景：react-markdown -> micromark/unified 引入 debug/extend；react-router 引入
+# use-sync-external-store；某些 npm 全局安装布局下 Vite 未预打包，页面 200 但空白。
+# 补丁可重复执行。
 set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 if [ -d /kaggle/working ]; then
@@ -16,40 +16,40 @@ for f in \
   "$TRAINBENCH_NPM_PREFIX/lib/node_modules/@modelscope/trainbench/vite.config.ts" \
   "$TRAINBENCH_SRC/webui/vite.config.ts"; do
   [ -f "$f" ] || continue
-  if grep -q "optimizeDeps" "$f"; then
-    info "已有 optimizeDeps，检查是否需要补 extend：$f"
-    python3 - "$f" <<'PY'
-import sys
-from pathlib import Path
-p = Path(sys.argv[1])
-s = p.read_text(encoding='utf-8')
-if "'extend'" not in s and '"extend"' not in s:
-    if "include: ['debug']" in s:
-        s = s.replace("include: ['debug']", "include: ['debug', 'extend']", 1)
-    elif 'include: ["debug"]' in s:
-        s = s.replace('include: ["debug"]', 'include: ["debug", "extend"]', 1)
-    else:
-        print("已有 optimizeDeps 但未找到 debug include，请手工确认：", p)
-        raise SystemExit(0)
-    p.write_text(s, encoding='utf-8')
-    print("patched extend:", p)
-else:
-    print("extend already included:", p)
-PY
-    patched=1
-    continue
-  fi
   python3 - "$f" <<'PY'
+import re
 import sys
 from pathlib import Path
+
 p = Path(sys.argv[1])
 s = p.read_text(encoding='utf-8')
+need = [
+    "debug",
+    "extend",
+    "use-sync-external-store/shim/with-selector",
+    "react-router-dom",
+    "react-markdown",
+    "@xyflow/react",
+]
+need_literal = "[" + ", ".join("'" + x + "'" for x in need) + "]"
 needle = "export default defineConfig({"
-if needle not in s:
-    raise SystemExit(f"未找到 defineConfig 锚点：{p}")
-s = s.replace(needle, needle + "\n  optimizeDeps: { include: ['debug', 'extend'] },", 1)
-p.write_text(s, encoding='utf-8')
-print("patched:", p)
+
+if "optimizeDeps" not in s:
+    if needle not in s:
+        raise SystemExit(f"未找到 defineConfig 锚点：{p}")
+    s = s.replace(needle, needle + "\n  optimizeDeps: { include: " + need_literal + " },", 1)
+    p.write_text(s, encoding='utf-8')
+    print("patched optimizeDeps:", p)
+else:
+    new_s, n = re.subn(r"(include\s*:\s*)\[[^\]]*\]", lambda m: m.group(1) + need_literal, s, count=1, flags=re.S)
+    if n == 0:
+        print("已有 optimizeDeps 但未找到 include 数组，请手工确认：", p)
+        raise SystemExit(0)
+    if new_s != s:
+        p.write_text(new_s, encoding='utf-8')
+        print("patched optimizeDeps include:", p)
+    else:
+        print("optimizeDeps already has required entries:", p)
 PY
   patched=1
 done
