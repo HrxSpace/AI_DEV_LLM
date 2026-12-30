@@ -256,6 +256,31 @@ def _run(cmd: List[str], env: Optional[Dict[str, str]] = None) -> None:
         raise PackError(f"命令失败（exit {r.returncode}）：{' '.join(cmd)}")
 
 
+def _create_venv(vp: Path, vargs: List[str]) -> None:
+    """创建 venv；ensurepip 缺失时尝试 virtualenv 兜底。"""
+    vp.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        _run([sys.executable, "-m", "venv", *vargs, str(vp)])
+    except PackError:
+        # 某些最小化 Ubuntu/Kaggle 没装 python3-venv/ensurepip；尝试 virtualenv 兜底
+        shutil.rmtree(vp, ignore_errors=True)
+        vcmd: Optional[List[str]] = None
+        if shutil.which("virtualenv"):
+            vcmd = ["virtualenv", "-p", sys.executable, *vargs, str(vp)]
+        else:
+            probe = subprocess.run([sys.executable, "-m", "virtualenv", "--version"], capture_output=True, text=True)
+            if probe.returncode == 0:
+                vcmd = [sys.executable, "-m", "virtualenv", "-p", sys.executable, *vargs, str(vp)]
+        if not vcmd:
+            raise PackError(
+                "创建 venv 失败：缺少 ensurepip/python3-venv。"
+                "Ubuntu 请先运行 `sudo apt-get install -y python3-venv`（install_prereqs.sh 已包含），"
+                "或 `python3 -m pip install --user virtualenv` 后重试。"
+            )
+        print("venv 创建失败，改用 virtualenv 兜底。", file=sys.stderr)
+        _run(vcmd)
+
+
 def _install_pack(m: Dict[str, Any], args: argparse.Namespace, env: Dict[str, Any]) -> Dict[str, Any]:
     pid = m["id"]
     if m.get("gpu_required") and not env["nvidia_smi"] and not args.force:
@@ -273,33 +298,16 @@ def _install_pack(m: Dict[str, Any], args: argparse.Namespace, env: Dict[str, An
     if vp and (m.get("pip_groups") or m.get("kind") == "pip"):
         vargs = m.get("venv_args") or []
         if not vp.exists():
-            vp.parent.mkdir(parents=True, exist_ok=True)
-            try:
-                _run([sys.executable, "-m", "venv", *vargs, str(vp)])
-            except PackError:
-                # 某些最小化 Ubuntu 没装 python3-venv/ensurepip；尝试 virtualenv 兜底
-                shutil.rmtree(vp, ignore_errors=True)
-                vcmd: Optional[List[str]] = None
-                if shutil.which("virtualenv"):
-                    vcmd = ["virtualenv", "-p", sys.executable, *vargs, str(vp)]
-                else:
-                    probe = subprocess.run([sys.executable, "-m", "virtualenv", "--version"], capture_output=True, text=True)
-                    if probe.returncode == 0:
-                        vcmd = [sys.executable, "-m", "virtualenv", "-p", sys.executable, *vargs, str(vp)]
-                if not vcmd:
-                    raise PackError(
-                        "创建 venv 失败：缺少 ensurepip/python3-venv。"
-                        "Ubuntu 请先运行 `sudo apt-get install -y python3-venv`（install_prereqs.sh 已包含），"
-                        "或 `python3 -m pip install --user virtualenv` 后重试。"
-                    )
-                print("venv 创建失败，改用 virtualenv 兜底。", file=sys.stderr)
-                _run(vcmd)
+            _create_venv(vp, vargs)
         pip_probe = subprocess.run([str(vp / "bin" / "python"), "-m", "pip", "--version"], capture_output=True, text=True)
         if pip_probe.returncode != 0:
-            raise PackError(
-                f"venv 存在但 pip 不可用：{vp}。请删除该目录并安装 python3-venv 后重试："
-                f"`rm -rf {vp}`"
-            )
+            # 上次安装中断可能留下半成品 venv；删除并用 virtualenv/venv 重建
+            print(f"检测到不完整 venv（pip 不可用），重建：{vp}", file=sys.stderr)
+            shutil.rmtree(vp, ignore_errors=True)
+            _create_venv(vp, vargs)
+            pip_probe = subprocess.run([str(vp / "bin" / "python"), "-m", "pip", "--version"], capture_output=True, text=True)
+            if pip_probe.returncode != 0:
+                raise PackError(f"venv 重建后 pip 仍不可用：{vp}。请检查 python3-venv/virtualenv。")
         if not args.skip_pip:
             for g in m.get("pip_groups") or []:
                 pkgs = g.get("packages") or []
