@@ -185,6 +185,7 @@ bash scripts/kaggle/bootstrap.sh --tunnel none
 `bootstrap.sh` 做：
 
 - `check_kaggle.sh`（可用 `--skip-check` 跳过）；
+- 若 `ensurepip` 不可用且没有 `virtualenv`，尝试用 `python3 -m pip install --user --break-system-packages virtualenv` 安装兜底；仍失败则需先 `apt-get install python3-venv`；
 - `packctl install --packs core,advisor,train-kaggle --execute --yes --skip-apt`；
 - 如无 Node，下载 Node 22 用户级 tarball 到 `$EDGE_HOME/node`；
 - `npm install -g --prefix $EDGE_HOME/npm @modelscope/trainbench`；

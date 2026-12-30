@@ -51,6 +51,11 @@ else
   else
     fail "Python 需 3.10–3.13；当前 $(python3 --version 2>&1)。"
   fi
+  if python3 -c 'import ensurepip' >/dev/null 2>&1 || python3 -m virtualenv --version >/dev/null 2>&1; then
+    pass "venv 创建工具可用（ensurepip 或 virtualenv）。"
+  else
+    note "ensurepip 不可用且没有 virtualenv；bootstrap 会尝试安装用户级 virtualenv，失败则需先装 python3-venv。"
+  fi
   python3 - <<'PY' || true
 import sys
 print("python:", sys.version.split()[0])

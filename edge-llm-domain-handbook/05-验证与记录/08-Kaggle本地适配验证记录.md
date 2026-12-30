@@ -76,6 +76,7 @@ cloudflared 未安装；/kaggle/temp 不存在
 - **`bf16_supported=True`**：T4 为 Turing（capability 7.5），该值可能是 PyTorch 的模拟/兼容行为，不代表原生 BF16/FA2；仍用 **FP16 + SDPA/eager**。`check_kaggle.sh` 已改为按 compute capability 判断并提示。
 - **cloudflared 未安装**：正常；使用 `bootstrap.sh --tunnel quick/named` 时会安装。
 - **`/kaggle/temp` 不存在**：只是警告；缓存可放 `/kaggle/working` 或自行创建目录。
+- **首次 `bootstrap.sh` 在 core venv 处失败**：Kaggle 镜像缺少 `ensurepip`，`python3 -m venv` 报 ensurepip 失败；`bootstrap.sh` 已增加自动安装用户级 `virtualenv` 的兜底（`pip install --user --break-system-packages virtualenv`），`packctl` 随后用 virtualenv 建 venv；若 pip 也不可用，再 `apt-get install -y python3-venv`。
 - 用户遇到的 `bash: .../bootstrap.sh --dry-run --tunnel none: No such file or directory` 是 shell 引号问题：`bash "脚本路径 --参数"` 会把参数当文件名；应写成 `bash "脚本路径" --dry-run --tunnel none`，或用 `%%bash` + `cd` 后执行 `bash scripts/kaggle/bootstrap.sh --dry-run --tunnel none`。
 
 ---

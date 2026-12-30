@@ -69,6 +69,15 @@ fi
 
 section "2. 安装能力包"
 cd "$REPO_DIR"
+if ! python3 -c 'import ensurepip' >/dev/null 2>&1 && ! python3 -m virtualenv --version >/dev/null 2>&1; then
+  if python3 -m pip --version >/dev/null 2>&1; then
+    info "ensurepip 不可用，安装用户级 virtualenv 作为兜底（Kaggle 常见）。"
+    python3 -m pip install --user --break-system-packages virtualenv || python3 -m pip install --user virtualenv
+  else
+    err "缺少 ensurepip 且 python3 -m pip 不可用；请先安装 python3-venv 或 pip，再重试。"
+    exit 1
+  fi
+fi
 python3 packs/packctl.py plan --packs "$PACKS"
 python3 packs/packctl.py install --packs "$PACKS" --execute --yes --skip-apt
 
