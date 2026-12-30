@@ -37,6 +37,17 @@ if [ "$MODE" = "named" ]; then
     err "TUNNEL_MODE=named 需要 CF_TUNNEL_TOKEN（Kaggle Secrets 或环境变量）。"
     exit 1
   fi
+  case "$CF_TUNNEL_TOKEN" in
+    eyJ*) ;;
+    *)
+      err "CF_TUNNEL_TOKEN 格式不对：应为 eyJ... 开头的一整串 token，不要包含 'cloudflared.exe service install' 或空格。"
+      exit 1
+      ;;
+  esac
+  if printf '%s' "$CF_TUNNEL_TOKEN" | grep -q '[[:space:]]'; then
+    err "CF_TUNNEL_TOKEN 含空格/换行；请只保留 token 本身。"
+    exit 1
+  fi
   LOG="$LOG_DIR/cloudflared-named.log"
   # token 会出现在进程参数中；单用户 Kaggle 会话可接受，但不要写入仓库/日志。
   if have setsid; then

@@ -352,16 +352,20 @@ def cmd_install(args: argparse.Namespace) -> int:
     installed = []
     for pid in order:
         mk = read_marker(pid)
+        vp = venv_path(manifests[pid])
+        venv_missing = bool(vp and not vp.exists())
         if mk and not args.reinstall:
-            if mk.get("version") == manifests[pid].get("version"):
+            if mk.get("version") == manifests[pid].get("version") and not venv_missing:
                 print(f"\n===== 跳过已安装 {pid}（版本一致；如需重装加 --reinstall）=====")
                 continue
-            print(f"\n===== {pid} 清单版本变化：{mk.get('version')} → {manifests[pid].get('version')}，重新安装 =====")
-            if manifests[pid].get("purge_on_upgrade"):
-                vp = venv_path(manifests[pid])
-                if vp and vp.exists():
-                    shutil.rmtree(vp, ignore_errors=True)
-                    print(f"已清理旧 venv：{vp}")
+            if venv_missing:
+                print(f"\n===== {pid} 的 venv 丢失（marker 还在），重新安装 =====")
+            else:
+                print(f"\n===== {pid} 清单版本变化：{mk.get('version')} → {manifests[pid].get('version')}，重新安装 =====")
+                if manifests[pid].get("purge_on_upgrade"):
+                    if vp and vp.exists():
+                        shutil.rmtree(vp, ignore_errors=True)
+                        print(f"已清理旧 venv：{vp}")
         print(f"\n===== 安装 {pid} =====")
         installed.append(_install_pack(manifests[pid], args, env))
     print("\n== 完成 ==")
