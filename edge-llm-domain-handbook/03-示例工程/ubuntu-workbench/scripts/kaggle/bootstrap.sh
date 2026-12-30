@@ -111,6 +111,7 @@ if [ ! -x "$TRAINBENCH_NPM_PREFIX/bin/trainbench" ]; then
   exit 1
 fi
 ok "TrainBench 可执行：$TRAINBENCH_NPM_PREFIX/bin/trainbench"
+bash "$SCRIPT_DIR/patch_trainbench_vite.sh"
 
 section "4. Cloudflare Tunnel"
 if [ "$TUNNEL_MODE" != "none" ]; then

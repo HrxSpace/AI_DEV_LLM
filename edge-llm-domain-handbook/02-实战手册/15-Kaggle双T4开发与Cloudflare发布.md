@@ -188,6 +188,7 @@ bash scripts/kaggle/bootstrap.sh --tunnel none
 - 若 `ensurepip` 不可用且没有 `virtualenv`，尝试用 `python3 -m pip install --user --break-system-packages virtualenv` 安装兜底；仍失败则需先 `apt-get install python3-venv`；
 - `packctl install --packs core,advisor,train-kaggle --execute --yes --skip-apt`；
 - `train-kaggle` 从 GitHub `dev-swift-v5` 安装 **ms-swift 5 / twinkle-kit / twinkle-client**（PyPI 目前只有 ms-swift 4.6.2，TrainBench 会报 “too old”）；清单版本 `2026-12-r2`，升级时会清理旧 venv 重建；
+- 运行 `patch_trainbench_vite.sh`：把 `debug` 加入 Vite `optimizeDeps.include`，避免 `react-markdown -> micromark -> debug` 导致页面 200 但空白（`debug/src/browser.js` 没有 default export）；
 - 如无 Node，下载 Node 22 用户级 tarball 到 `$EDGE_HOME/node`；
 - `npm install -g --prefix $EDGE_HOME/npm @modelscope/trainbench`；
 - 启动 Advisor（127.0.0.1:8765）和 TrainBench（127.0.0.1:3000）；
@@ -340,6 +341,7 @@ TUNNEL_MODE=named bash scripts/kaggle/bootstrap.sh \
 | `flash_attention_2` 报错 | T4 不支持 | `--attn_impl sdpa` 或 `eager` |
 | `train-kaggle` 安装失败 | 系统 torch 版本/依赖冲突 | 先 `python -c "import torch"`；按 ms-swift 安装矩阵调整；不要重复装 torch |
 | TrainBench 报 `ms-swift 4.6.2 is too old (5.0+ required)` | 旧清单从 PyPI 装了 ms-swift 4.6.2 | 更新到 `train-kaggle` 清单 `2026-12-r2`（git `dev-swift-v5`）；`git pull` 后重跑 bootstrap，packctl 会清理旧 venv 并重装 |
+| 页面 200 但空白，控制台报 `debug/src/browser.js does not provide an export named 'default'` | Vite 未预打包 CJS 的 `debug` | 运行 `bash scripts/kaggle/patch_trainbench_vite.sh`，重启 TrainBench；新版 bootstrap 会自动打补丁 |
 | TrainBench 启动失败 | 没有 ms-swift / Node / 端口 | 看 `state/logs/trainbench.log`；确认 `train-kaggle`、`node --version`、端口 |
 | 页面 502/超时 | Kaggle 会话停止/隧道断开 | 重启服务与隧道；Kaggle 不是常驻服务器 |
 | Vite/TrainBench 返回 403 Host 不允许 | `TRAINBENCH_ALLOWED_HOSTS` 写成了 `*` 或未包含隧道域名 | Quick 用 `TRAINBENCH_ALLOWED_HOSTS=true`（临时）；Named 设置 `WORKBENCH_HOST=<域名>`；重启 TrainBench |

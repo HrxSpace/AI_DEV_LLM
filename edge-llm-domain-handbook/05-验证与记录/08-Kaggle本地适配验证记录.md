@@ -80,6 +80,7 @@ cloudflared 未安装；/kaggle/temp 不存在
 - **第二次 bootstrap 已安装 core/advisor/train-kaggle，但 TrainBench 启动失败**：`train-kaggle` 从 PyPI 装了 `ms-swift 4.6.2` 与 `twinkle 0.0.5`；TrainBench 要求 ms-swift 5.0+，日志：`ms-swift 4.6.2 is too old (5.0+ required)`。PyPI 目前只有 4.6.2；已改为从 GitHub `dev-swift-v5` 安装 `twinkle-kit`、`twinkle-client`、`ms-swift`（清单版本 `2026-12-r2`），并在 `packctl` 中加入“清单版本变化时清理旧 venv 重建”。
 - **第三次 bootstrap（commit cac07ab）成功**：`train-kaggle` 从 git 安装 `twinkle-kit 1.0.0.dev0`、`twinkle-client 1.0.0.dev0`、`ms_swift 5.0.0.dev0`；Advisor 与 TrainBench 均启动成功（8765/3000）。pip 提示系统 `bigframes` 与 venv 内 `rich 15.0.0` 冲突，但 TrainBench 已正常启动，属非阻塞警告；如后续需要可 pin `rich<14`。
 - **Quick Tunnel 访问返回 403**：TrainBench 的 `TRAINBENCH_ALLOWED_HOSTS` 不是 Vite 通配符，而是“客户端 IP 或 Host 名列表”；写成 `*` 不会匹配任何 Host。已改为 Quick Tunnel 使用 `TRAINBENCH_ALLOWED_HOSTS=true`（临时允许任意 Host），Named Tunnel 使用 `WORKBENCH_HOST` 精确域名；需要重启 TrainBench 生效。
+- **页面 200 但空白**：浏览器控制台/动态 import 报 `The requested module '/node_modules/debug/src/browser.js' does not provide an export named 'default'`；根因是 `react-markdown -> micromark` 引入 CJS 的 `debug`，Vite 未预打包。已增加 `patch_trainbench_vite.sh`，把 `debug` 加入 `optimizeDeps.include`；bootstrap 会自动应用，重启 TrainBench 生效。
 - 用户遇到的 `bash: .../bootstrap.sh --dry-run --tunnel none: No such file or directory` 是 shell 引号问题：`bash "脚本路径 --参数"` 会把参数当文件名；应写成 `bash "脚本路径" --dry-run --tunnel none`，或用 `%%bash` + `cd` 后执行 `bash scripts/kaggle/bootstrap.sh --dry-run --tunnel none`。
 
 ---
