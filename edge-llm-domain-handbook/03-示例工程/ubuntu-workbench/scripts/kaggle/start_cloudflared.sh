@@ -74,7 +74,7 @@ elif [ "$MODE" = "quick" ]; then
   if [ -n "$URL" ]; then
     ok "Quick Tunnel：$URL"
     echo "注意：Quick Tunnel 没有 Cloudflare Access 保护；只用于临时验证，不要长期暴露 TrainBench。"
-    echo "TrainBench 需要允许该 Host（bootstrap/start_all 在 quick 模式下会设置 TRAINBENCH_ALLOWED_HOSTS=*）。"
+    echo "TrainBench 需要允许该 Host（bootstrap/start_all 在 quick 模式下会设置 TRAINBENCH_ALLOWED_HOSTS=true）。"
   else
     warn "未在日志中找到 trycloudflare URL；查看日志：$LOG"
     tail -n 30 "$LOG" || true

@@ -273,7 +273,7 @@ grep -oE 'https://[a-zA-Z0-9.-]+\.trycloudflare\.com' "$HOME/edge-workbench/stat
 
 - Quick Tunnel 默认映射 `TUNNEL_TARGET_PORT`（默认 3000 = TrainBench）；要映射 Advisor，另起一个 quick tunnel（不同日志/PID）或改用 Named；
 - Quick Tunnel 没有 Access 保护；**只用于临时验证，不要长期暴露 TrainBench**；
-- `start_all.sh --tunnel quick` 会把 `TRAINBENCH_ALLOWED_HOSTS` 临时设为 `*`（Host 未知），这是风险点；验证完请停止隧道。
+- `start_all.sh --tunnel quick` 会把 `TRAINBENCH_ALLOWED_HOSTS` 临时设为 `true`（Host 未知，Vite 允许任意 Host），这是风险点；验证完请停止隧道。Named Tunnel 用 `WORKBENCH_HOST` 精确匹配 Host，不要用 `true`。
 
 ### 6.3 Named Tunnel + Access（推荐）
 
@@ -342,7 +342,7 @@ TUNNEL_MODE=named bash scripts/kaggle/bootstrap.sh \
 | TrainBench 报 `ms-swift 4.6.2 is too old (5.0+ required)` | 旧清单从 PyPI 装了 ms-swift 4.6.2 | 更新到 `train-kaggle` 清单 `2026-12-r2`（git `dev-swift-v5`）；`git pull` 后重跑 bootstrap，packctl 会清理旧 venv 并重装 |
 | TrainBench 启动失败 | 没有 ms-swift / Node / 端口 | 看 `state/logs/trainbench.log`；确认 `train-kaggle`、`node --version`、端口 |
 | 页面 502/超时 | Kaggle 会话停止/隧道断开 | 重启服务与隧道；Kaggle 不是常驻服务器 |
-| Vite 报 Host 不允许 | 隧道域名未加入 allowlist | 设置 `WORKBENCH_HOST`/`TRAINBENCH_ALLOWED_HOSTS` |
+| Vite/TrainBench 返回 403 Host 不允许 | `TRAINBENCH_ALLOWED_HOSTS` 写成了 `*` 或未包含隧道域名 | Quick 用 `TRAINBENCH_ALLOWED_HOSTS=true`（临时）；Named 设置 `WORKBENCH_HOST=<域名>`；重启 TrainBench |
 | Access 登录循环 | Cookie/域名/策略 | 检查 Access 应用域名、邮箱策略、HTTPS |
 | 磁盘写满 | 模型/checkpoint/缓存 | 清 `/kaggle/temp`；结果导出；小数据 |
 | Git push 被拒 | 没有写权限/分支落后 | 用 deploy key 写权限；`git pull --rebase` 后 push |

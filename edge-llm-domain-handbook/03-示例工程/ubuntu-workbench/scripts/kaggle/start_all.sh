@@ -76,8 +76,8 @@ if [ "$START_TRAINBENCH" -eq 1 ]; then
   else
     export TRAINBENCH_HOME SWIFT_PYTHON="$PY_ENV/bin/python" USE_SWIFT_V5=1 HOST=127.0.0.1 PORT="$PORT"
     if [ "$TUNNEL_MODE" = "quick" ] && [ -z "${TRAINBENCH_ALLOWED_HOSTS:-}" ]; then
-      export TRAINBENCH_ALLOWED_HOSTS="*"
-      warn "Quick Tunnel 的 Host 未知，TrainBench 临时允许所有 Host（仅用于短期验证，不要长期暴露）。"
+      export TRAINBENCH_ALLOWED_HOSTS="true"
+      warn "Quick Tunnel 的 Host 未知，TrainBench 临时允许所有 Host（TRAINBENCH_ALLOWED_HOSTS=true；仅用于短期验证，不要长期暴露）。"
     elif [ -n "$WORKBENCH_HOST" ]; then
       export TRAINBENCH_ALLOWED_HOSTS="localhost,127.0.0.1,${WORKBENCH_HOST}"
     else
