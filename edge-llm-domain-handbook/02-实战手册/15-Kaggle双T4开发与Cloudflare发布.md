@@ -324,7 +324,7 @@ TUNNEL_MODE=named bash scripts/kaggle/bootstrap.sh \
 - `train-kaggle` 在 Kaggle 上的完整安装（复用系统 torch）；
 - ms-swift FP16 + SDPA 的 4B LoRA 训练、显存/稳定性；
 - 2×T4 双卡 9B（DeepSpeed/FSDP）；
-- TrainBench 在 Kaggle 容器内的实际启动/任务页；
+- TrainBench 任务页操作、训练任务、导出/部署（容器内启动已由用户跑通）；
 - GGUF 转换/量化/llama.cpp CUDA；
 - Cloudflare Quick/Named Tunnel + Access 在 Kaggle 出站网络下的稳定性；
 - 本地无 GPU，不能替代 T4 实测。
@@ -383,4 +383,4 @@ TUNNEL_MODE=named bash scripts/kaggle/bootstrap.sh \
 
 ---
 
-> **边界声明**：本文的 Kaggle 双 T4、Cloudflare Tunnel/Access 步骤是本地优先适配后的操作手册；截至 2026-12-30，本地验证了脚本语法、Advisor T4 规则、bootstrap 干跑和 Advisor 启动/停止；用户已在 Kaggle 上跑通 `check_kaggle.sh`（2×T4、Python 3.13、torch 2.11+cu130，0 失败/3 警告），并完成 core/advisor/train-kaggle 安装；**TrainBench 因旧清单安装 ms-swift 4.6.2 未启动，已改用 git `dev-swift-v5`（清单 2026-12-r2）；FP16+SDPA 训练、TrainBench 启动与 Cloudflare 隧道仍待验证**。后续结果请写回 `05-验证与记录/08-Kaggle本地适配验证记录.md`。
+> **边界声明**：本文的 Kaggle 双 T4、Cloudflare Tunnel/Access 步骤是本地优先适配后的操作手册；截至 2026-12-30，本地验证了脚本语法、Advisor T4 规则、bootstrap 干跑和 Advisor 启动/停止；用户已在 Kaggle 上跑通 `check_kaggle.sh`（2×T4、Python 3.13、torch 2.11+cu130，0 失败/3 警告）、core/advisor/train-kaggle 安装，以及 **Advisor 8765 + TrainBench 3000 启动**（ms-swift 5/twinkle 从 git `dev-swift-v5` 安装）；**FP16+SDPA 训练、GGUF 导出与 Cloudflare 隧道仍待验证**。后续结果请写回 `05-验证与记录/08-Kaggle本地适配验证记录.md`。

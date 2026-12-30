@@ -93,7 +93,7 @@ python data\prepare_dataset.py --input samples\raw_domain.jsonl --out-dir sample
 - Advisor：需求→模型/硬件/依赖推荐（19 模型、17 任务、10 许可证；规则 + 版本化 KB）；
 - Packs：`core/advisor/train-cuda/train-kaggle/train-client/infer-*/eval/export-gguf/edge-*` 能力包；默认 dry-run；
 - Ubuntu 脚本：体检、基础依赖、TrainBench 安装/启动、Advisor 启动、冒烟测试、systemd 单元；
-- 当前验证：Advisor 22 项单测在 Windows 与 WSL Ubuntu 24.04 均通过；WSL 上 `core`+`advisor` 安装、`/health`、`/api/recommend`、`smoke_test.sh`（5 通过 0 失败）通过；**GPU 训练/TrainBench 实机/边缘转换未验证**。
+- 当前验证：Advisor 22 项单测在 Windows 与 WSL Ubuntu 24.04 均通过；WSL 上 `core`+`advisor` 安装、`/health`、`/api/recommend`、`smoke_test.sh`（5 通过 0 失败）通过；Kaggle 上 2×T4 检查、core/advisor/train-kaggle 安装、Advisor 8765 与 TrainBench 3000 启动已跑通；**GPU 训练/GGUF 导出/Cloudflare 隧道/边缘转换未验证**。
 
 ```bash
 cd ~/edge-workbench/ubuntu-workbench
@@ -112,7 +112,7 @@ bash scripts/start_advisor.sh
 - **脚本验证**：`05-验证与记录/03-脚本测试记录.md`；最近一次 `unittest` 结果见 `05-验证与记录/unittest-output.txt`。
 - **覆盖度检查**：`05-验证与记录/04-覆盖度检查表.md`；引用抽查见 `05-验证与记录/05-来源与引用抽查记录.md`。
 - **未验证边界**：无 GPU/开发板环境，训练、GGUF 转换/量化、真机部署命令未在本机执行；已在各章明确标注，需按目标硬件复测。
-- **工作台验证**：Advisor 规则/接口/知识库、packctl 计划、`core`+`advisor` 安装与冒烟测试已在 Windows + WSL Ubuntu 验证；GPU 训练、TrainBench 实机启动、systemd 实际启动、Docker 构建、RKLLM/Jetson/LiteRT 真机转换仍未验证，见 `02-实战手册/14-...` §10 与启动工程 README。
+- **工作台验证**：Advisor 规则/接口/知识库、packctl 计划、`core`+`advisor` 安装、WSL 冒烟测试、Kaggle 2×T4 检查与 Advisor/TrainBench 启动已验证；GPU 训练、GGUF 导出、Cloudflare 隧道、systemd 实际启动、Docker 构建、RKLLM/Jetson/LiteRT 真机转换仍未验证，见 `02-实战手册/14-...` §10、`15-...` 与启动工程 README。
 - **纠错/更新**：在 `05-验证与记录/` 记录问题与证据，更新对应章节与 `00-导航与索引/06-更新日志.md`。
 
 ---
