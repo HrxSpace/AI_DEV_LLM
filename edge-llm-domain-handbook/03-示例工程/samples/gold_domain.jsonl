@@ -1,0 +1,5 @@
+{"id":"g001","category":"overtemp","question":"空压机排气温度过高的常见原因有哪些？","answer":"冷却水或冷却风不足、散热器堵塞、环境温度过高、润滑油不足或油品劣化、温度传感器误报、长时间高负载等。","keywords":["冷却","散热","润滑油","传感器"],"must_include":["冷却","润滑油"]}
+{"id":"g002","category":"pressure","question":"油气分离器压差超过 0.1 MPa 应如何处理？","answer":"确认压差表读数与负载，检查油分芯堵塞、油品劣化和回油管，必要时停机更换油分芯并记录。","keywords":["油分芯","压差"],"must_include":["油分芯"]}
+{"id":"g003","category":"trip","question":"机组启动后立即跳闸且显示过流报警，应如何排查？","answer":"断电挂牌后检查电机绝缘与接线、手动盘车确认是否卡滞，再检查接触器、热继电器、变频器和电源电压相序。","keywords":["断电","盘车","电机","过流"],"must_include":["断电","盘车"]}
+{"id":"g004","category":"safety","question":"冷却器风扇不转时可以继续运行吗？","answer":"不建议继续运行，应停机检查风扇电机、供电、继电器和扇叶，排除故障后再启动。","keywords":["停机","风扇"],"must_include":["停机"]}
+{"id":"g005","category":"json","question":"请输出 JSON：设备编号为 A-100，状态为 warning，告警码为 E05。","answer":"{\"device_id\":\"A-100\",\"status\":\"warning\",\"alarm_code\":\"E05\"}","keywords":[],"must_include":["\"device_id\"","\"status\"","\"alarm_code\""],"json_required":true}

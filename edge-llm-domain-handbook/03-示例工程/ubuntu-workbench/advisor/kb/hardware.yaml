@@ -1,0 +1,115 @@
+version: "2026-12-30"
+
+training_gpus:
+  - id: none
+    name: 无独立 GPU（CPU/核显）
+    vram_gb: 0
+    notes: "仅适合极小模型 CPU 调试或推理；训练建议租云 GPU 或用教师 API 蒸馏。"
+  - id: rtx_3060_12g
+    name: NVIDIA RTX 3060 12GB
+    vram_gb: 12
+    notes: "可 4B bf16 LoRA/9B QLoRA（Qwen3.5 不推荐 QLoRA）；注意矿卡。"
+  - id: rtx_4060_ti_16g
+    name: NVIDIA RTX 4060 Ti 16GB
+    vram_gb: 16
+    notes: "4B bf16 LoRA 舒适；9B 需 22GB 以上，不够。"
+  - id: rtx_4070_ti_super_16g
+    name: NVIDIA RTX 4070 Ti SUPER 16GB
+    vram_gb: 16
+    notes: "带宽更高；显存同 16GB 档。"
+  - id: rtx_4090_24g
+    name: NVIDIA RTX 4090 24GB
+    vram_gb: 24
+    notes: "4B/9B bf16 LoRA 可行（9B 约 22GB 偏紧）；27B 需 56GB，建议云/多卡。"
+  - id: rtx_5090_32g
+    name: NVIDIA RTX 5090 32GB
+    vram_gb: 32
+    notes: "9B bf16 LoRA 较稳；27B 仍建议 80GB 或多卡。"
+  - id: rtx_a6000_48g
+    name: NVIDIA RTX A6000 48GB
+    vram_gb: 48
+    notes: "27B LoRA 边界；9B 舒适。"
+  - id: a100_80g
+    name: NVIDIA A100 80GB
+    vram_gb: 80
+    notes: "27B bf16 LoRA 可用；35B-A3B 约 74GB 紧；适合本地教师/多任务。"
+  - id: multi_gpu
+    name: 多卡/集群
+    vram_gb: 160
+    notes: "多卡/FSDP/DeepSpeed/Megatron；按框架支持配置。"
+  - id: t4_16g
+    name: NVIDIA Tesla T4 16GB（Kaggle 单卡）
+    vram_gb: 16
+    notes: "Turing SM75；不支持原生 BF16 与 FlashAttention-2；训练用 FP16 + SDPA/eager；优先复用 Kaggle 预装 CUDA torch。"
+  - id: t4x2_32g
+    name: 2× NVIDIA Tesla T4 16GB（Kaggle 双卡）
+    vram_gb: 32
+    notes: "两张 16GB，无 NVLink；4B FP16 LoRA 可单卡，9B 需双卡 DeepSpeed/FSDP；不是一张 32GB 卡；需实测显存/吞吐。"
+
+target_devices:
+  - id: mini_pc_8gb
+    name: 8GB 迷你主机/办公本
+    ram_gb: 8
+    vram_gb: 0
+    bandwidth_gbs: 40
+    notes: "CPU/核显；Qwen3.5-4B Q4 约 4–8 tok/s 估算；适合 2B/4B 短上下文。"
+  - id: mini_pc_16gb
+    name: 16GB 迷你主机/办公本
+    ram_gb: 16
+    vram_gb: 0
+    bandwidth_gbs: 45
+    notes: "4B 舒适；9B 很慢；可加语音/OCR 小模型。"
+  - id: laptop_16gb
+    name: 16GB 笔记本
+    ram_gb: 16
+    vram_gb: 0
+    bandwidth_gbs: 50
+    notes: "注意核显共享内存与散热。"
+  - id: pc_16gb_vram
+    name: 16GB 显存台式机/游戏本
+    ram_gb: 32
+    vram_gb: 16
+    bandwidth_gbs: 500
+    notes: "Qwen3.5-9B Q4/Q5 可行；4B 可 Q8；多模态注意 mmproj 与 KV。"
+  - id: pc_24gb_vram
+    name: 24GB 显存工作站
+    ram_gb: 64
+    vram_gb: 24
+    bandwidth_gbs: 800
+    notes: "Qwen3.5-27B Q4、35B-A3B Q4（紧）；9B Q8 舒适。"
+  - id: rk3588_16gb
+    name: RK3588 16GB 开发板
+    ram_gb: 16
+    vram_gb: 0
+    bandwidth_gbs: 68
+    notes: "RKLLM 2.0 支持 Qwen3.5-0.8B/2B/4B；NPU W8A8/W4A8/W4A16；非 llama.cpp 通用路径。"
+  - id: jetson_orin_nano_8gb
+    name: Jetson Orin Nano Super 8GB
+    ram_gb: 8
+    vram_gb: 0
+    bandwidth_gbs: 102
+    notes: "统一内存；Qwen3.5-4B Q4 约 10–16 tok/s（条件不同）；9B 纯文本很紧。"
+  - id: jetson_orin_nx_16gb
+    name: Jetson Orin NX 16GB
+    ram_gb: 16
+    vram_gb: 0
+    bandwidth_gbs: 102
+    notes: "Qwen3.5-9B Q4 可行；4B 可带视觉。"
+  - id: raspberry_pi5_8gb
+    name: Raspberry Pi 5 8GB
+    ram_gb: 8
+    vram_gb: 0
+    bandwidth_gbs: 51
+    notes: "Qwen3.5-2B Q4 约 5–8 tok/s；4B 约 2.5–4 tok/s；NVMe+主动散热必备。"
+  - id: apple_16gb
+    name: Apple Silicon 16GB 统一内存
+    ram_gb: 16
+    vram_gb: 0
+    bandwidth_gbs: 120
+    notes: "MLX/llama.cpp Metal；4B/9B Q4。"
+  - id: apple_32gb
+    name: Apple Silicon 32GB 统一内存
+    ram_gb: 32
+    vram_gb: 0
+    bandwidth_gbs: 273
+    notes: "27B Q4 可行；长上下文注意 KV。"

@@ -1,0 +1,22 @@
+id: train-cuda
+name: 本机 GPU 训练（ms-swift / LoRA）
+kind: pip
+venv: train-cuda
+depends_on: [core]
+version: "2026-12"
+license: "Apache-2.0（ms-swift / twinkle）等"
+python: ">=3.10,<3.13"
+system_packages: [build-essential, ninja-build, pkg-config, libopenmpi-dev, libaio-dev]
+pip_groups:
+  - index_url: "https://download.pytorch.org/whl/cu124"
+    packages: ["torch", "torchvision", "torchaudio"]
+  - packages: ["ms-swift", "twinkle", "transformers>=4.56", "accelerate>=1.0", "peft>=0.13", "datasets>=3.0", "deepspeed>=0.15"]
+external: []
+manual_steps:
+  - "先安装 NVIDIA 驱动并确认 nvidia-smi 正常；CUDA wheel 的 cu124/cu126/cu128 需按驱动和官方 PyTorch 矩阵调整。"
+  - "ms-swift 5 在 2026 年仍可能处于 dev 分支；以官方安装文档为准，必要时改为 git+https 安装。"
+  - "Qwen3.5 不建议 QLoRA；显存不足优先降序列长度或换小模型。"
+size_gb: 12.0
+gpu_required: true
+arch: [x86_64]
+notes: "重型包。训练前先跑 check_ubuntu.sh；首次训练建议 Qwen3.5-4B bf16 LoRA。"

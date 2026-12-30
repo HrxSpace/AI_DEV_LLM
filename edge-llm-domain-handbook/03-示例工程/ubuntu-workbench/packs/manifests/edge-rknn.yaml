@@ -1,0 +1,26 @@
+id: edge-rknn
+name: RK3588/RK3576 边缘转换（RKNN/RKLLM）
+kind: manual
+venv: edge-rknn
+depends_on: [core]
+version: "2026-12"
+license: "Rockchip 工具许可（需在官方渠道确认）"
+python: ">=3.10,<3.13（x86_64 Linux 主机）"
+system_packages: []
+pip_groups: []
+external:
+  - name: rknn-toolkit2
+    url: "https://github.com/airockchip/rknn-toolkit2"
+    dest: "external/rknn-toolkit2"
+    note: "按官方 release 安装 wheel；RKLLM 见 airockchip/rkllm-toolkit。"
+  - name: rkllm-toolkit
+    url: "https://github.com/airockchip/rkllm-toolkit"
+    dest: "external/rkllm-toolkit"
+    note: "LLM 转换/量化；需匹配板端 runtime 版本。"
+manual_steps:
+  - "在 x86_64 Ubuntu 主机安装 rknn-toolkit2 / rkllm-toolkit 官方 wheel；不要与 train-cuda 混用同一 venv。"
+  - "确认目标板 RK3588/RK3576、NPU 驱动与 runtime 版本；转换后必须在真机验证。"
+size_gb: 3.0
+gpu_required: false
+arch: [x86_64]
+notes: "本启动工程只登记能力包，不做自动安装；RKLLM 转换脚本需按官方仓库与目标模型补充。"

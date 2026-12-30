@@ -1,0 +1,16 @@
+# LLaMA-Factory 导出配置：合并 LoRA 适配器并导出 16-bit 权重，供 vLLM / llama.cpp 转换使用
+# 运行：llamafactory-cli export train/llamafactory_export.yaml
+# 合并后可：
+#   - 用 vLLM 直接加载 export_dir（16-bit）
+#   - 用 llama.cpp 的 convert_hf_to_gguf.py 转 GGUF，再量化
+# 注意：export_device 设为 cpu 可避免 GPU 显存不足，但需要足够系统内存。
+
+model_name_or_path: Qwen/Qwen3.5-4B
+adapter_name_or_path: saves/qwen35-4b/lora/sft
+template: qwen3_5_nothink
+finetuning_type: lora
+trust_remote_code: true
+export_dir: saves/qwen35-4b/merged
+export_size: 5
+export_device: cpu
+export_legacy_format: false

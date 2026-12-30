@@ -1,0 +1,56 @@
+# LLaMA-Factory 配置：Qwen3.5-4B 领域 SFT（bf16 LoRA，推荐优先尝试）
+# 使用前：
+#   1) 准备 data/train_sharegpt.json、data/val_sharegpt.json（由 data/prepare_dataset.py --emit sharegpt 生成）
+#   2) 在 LLaMA-Factory 的 data/dataset_info.json 中注册：
+#      {
+#        "domain_train": {"file_name": "train_sharegpt.json", "formatting": "sharegpt",
+#                         "columns": {"messages": "conversations"}},
+#        "domain_val":   {"file_name": "val_sharegpt.json",   "formatting": "sharegpt",
+#                         "columns": {"messages": "conversations"}}
+#      }
+#      并把两个 json 放到 LLaMA-Factory/data/ 下（或把 dataset_dir 指向你的数据目录）
+#   3) 运行：llamafactory-cli train train/llamafactory_qwen35_4b_lora.yaml
+# 说明：Qwen3.5 官方/Unsloth 不建议对 Qwen3.5 做 4-bit QLoRA（量化差异较大）；
+#       显存不足时优先降 cutoff_len/batch、用 gradient_checkpointing，或换更小模型（2B/0.8B）。
+
+model_name_or_path: Qwen/Qwen3.5-4B
+trust_remote_code: true
+stage: sft
+do_train: true
+finetuning_type: lora
+lora_rank: 16
+lora_alpha: 32
+lora_dropout: 0.05
+lora_target: all
+
+dataset_dir: data
+dataset: domain_train
+eval_dataset: domain_val
+template: qwen3_5_nothink       # 若要让模型保留思考能力，改为 qwen3_5，并在数据中保留思考格式
+cutoff_len: 4096
+max_samples: 100000
+overwrite_cache: true
+preprocessing_num_workers: 8
+
+output_dir: saves/qwen35-4b/lora/sft
+logging_steps: 10
+save_steps: 200
+plot_loss: true
+overwrite_output_dir: true
+save_total_limit: 3
+
+per_device_train_batch_size: 1
+per_device_eval_batch_size: 1
+gradient_accumulation_steps: 8
+learning_rate: 1.0e-4
+num_train_epochs: 3.0
+lr_scheduler_type: cosine
+warmup_ratio: 0.1
+weight_decay: 0.0
+max_grad_norm: 1.0
+bf16: true
+gradient_checkpointing: true
+eval_strategy: steps
+eval_steps: 200
+report_to: none
+seed: 42

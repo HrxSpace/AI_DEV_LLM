@@ -1,0 +1,53 @@
+version: "2026-12-30"
+
+licenses:
+  apache-2.0:
+    name: Apache-2.0
+    commercial: true
+    score: 1.0
+    notes: "可商用/修改/再分发；保留 LICENSE/NOTICE 并标注修改；无商标授权；含专利条款。"
+  mit:
+    name: MIT
+    commercial: true
+    score: 1.0
+    notes: "可商用；保留版权与许可声明；无明示专利授权。"
+  qwen-community-1.0:
+    name: Qwen Community License 1.0
+    commercial: conditional
+    score: 0.6
+    notes: ">1 亿 MAU 或 >$20M 月收入须显著展示模型名；MaaS/AI 编程/办公助手业务须另行授权。"
+  qwen-research:
+    name: Qwen Research License
+    commercial: false
+    score: 0.0
+    notes: "非商用研究许可；商用需另行申请。"
+  lfm-open-1.0:
+    name: LFM Open License v1.0
+    commercial: conditional
+    score: 0.6
+    notes: "年收入 >= 1000 万美元的实体商业使用不在授权范围内；非营利研究豁免。"
+  gemma-terms:
+    name: Gemma Terms of Use
+    commercial: conditional
+    score: 0.5
+    notes: "旧版 Gemma 许可；Gemma 4 已改为 Apache-2.0。"
+  llama-3.2-community:
+    name: Llama 3.2 Community License
+    commercial: conditional
+    score: 0.5
+    notes: "月活 <7 亿可商用；需附协议、Notice、'Built with Llama'；衍生模型命名要求。"
+  hunyuan-community:
+    name: Tencent Hunyuan Community License
+    commercial: conditional
+    score: 0.4
+    notes: "不适用于欧盟/英国/韩国；不得用输出改进其他 AI 模型；>1 亿 MAU 需申请。"
+  cc-by-nc-4.0:
+    name: CC-BY-NC-4.0
+    commercial: false
+    score: 0.0
+    notes: "仅非商用；不要混入商用训练数据/产品链路。"
+  openmdw-1.1:
+    name: OpenMDW-1.1
+    commercial: true
+    score: 1.0
+    notes: "模型专用许可；允许使用/修改/分发；需附协议保留声明。"

@@ -1,0 +1,19 @@
+[Unit]
+Description=Edge Workbench Advisor (single-user)
+Documentation=file://%h/edge-workbench/ubuntu-workbench/README.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/edge-workbench/ubuntu-workbench
+Environment=EDGE_HOME=%h/edge-workbench
+Environment=ADVISOR_HOST=127.0.0.1
+Environment=ADVISOR_PORT=8765
+ExecStart=%h/edge-workbench/ubuntu-workbench/scripts/start_advisor.sh
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=15
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,47 @@
+# LLaMA-Factory 配置：Qwen3.5-4B 领域 SFT（4-bit QLoRA，显存紧张时备选）
+# 注意：Unsloth 官方对 Qwen3.5 明确建议 bf16 LoRA、不建议 QLoRA（量化差异高于常规模型）。
+#       仅在显存不足（如 12GB 卡）且能接受质量验证成本时使用；务必对比 LoRA 基线与 QLoRA 的领域评测。
+# 需要安装 bitsandbytes，并确认 LLaMA-Factory 版本支持 qwen3_5 模板与 4-bit 加载。
+# 运行：llamafactory-cli train train/llamafactory_qwen35_4b_qlora.yaml
+
+model_name_or_path: Qwen/Qwen3.5-4B
+trust_remote_code: true
+stage: sft
+do_train: true
+finetuning_type: lora
+quantization_bit: 4
+quantization_method: bitsandbytes
+lora_rank: 16
+lora_alpha: 32
+lora_dropout: 0.05
+lora_target: all
+
+dataset_dir: data
+dataset: domain_train
+eval_dataset: domain_val
+template: qwen3_5_nothink
+cutoff_len: 2048
+max_samples: 100000
+overwrite_cache: true
+preprocessing_num_workers: 4
+
+output_dir: saves/qwen35-4b/qlora/sft
+logging_steps: 10
+save_steps: 200
+plot_loss: true
+overwrite_output_dir: true
+save_total_limit: 3
+
+per_device_train_batch_size: 1
+per_device_eval_batch_size: 1
+gradient_accumulation_steps: 8
+learning_rate: 1.0e-4
+num_train_epochs: 3.0
+lr_scheduler_type: cosine
+warmup_ratio: 0.1
+bf16: true
+gradient_checkpointing: true
+eval_strategy: steps
+eval_steps: 200
+report_to: none
+seed: 42

@@ -1,0 +1,50 @@
+test_normalize_formats (test_tools.DatasetTests.test_normalize_formats) ... ok
+test_pii_redaction (test_tools.DatasetTests.test_pii_redaction) ... ok
+test_prepare_sample (test_tools.DatasetTests.test_prepare_sample) ... E:\AI_WORK\AI_DEV_LLM\edge-llm-domain-handbook\03-示例工程\tests\test_tools.py:113: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\prep_test_c9bgt2wy\\stats.json' mode='r' encoding='utf-8'>
+  stats = json.load(open(os.path.join(tmp, "stats.json"), encoding="utf-8"))
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+E:\AI_WORK\AI_DEV_LLM\edge-llm-domain-handbook\03-示例工程\tests\test_tools.py:120: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\prep_test_c9bgt2wy\\train.jsonl' mode='r' encoding='utf-8'>
+  first = json.loads(open(os.path.join(tmp, "train.jsonl"), encoding="utf-8").readline())
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+E:\AI_WORK\AI_DEV_LLM\edge-llm-domain-handbook\03-示例工程\tests\test_tools.py:124: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\prep_test_c9bgt2wy\\train_sharegpt.json' mode='r' encoding='utf-8'>
+  sg = json.load(open(os.path.join(tmp, "train_sharegpt.json"), encoding="utf-8"))
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+ok
+test_simhash_near_duplicate (test_tools.DatasetTests.test_simhash_near_duplicate) ... ok
+test_bootstrap_ci (test_tools.EvalScoringTests.test_bootstrap_ci) ... ok
+test_json_extract (test_tools.EvalScoringTests.test_json_extract) ... ok
+test_score_sample (test_tools.EvalScoringTests.test_score_sample) ... ok
+test_benchmark_end_to_end (test_tools.IntegrationTests.test_benchmark_end_to_end) ... E:\AI_WORK\AI_DEV_LLM\edge-llm-domain-handbook\03-示例工程\tests\test_tools.py:218: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\integration_2d84x07h\\bench.json' mode='r' encoding='utf-8'>
+  rep = json.load(open(out, encoding="utf-8"))
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+ok
+test_chat_client (test_tools.IntegrationTests.test_chat_client) ... ok
+test_distill_dry_run (test_tools.IntegrationTests.test_distill_dry_run) ... E:\AI_WORK\AI_DEV_LLM\edge-llm-domain-handbook\03-示例工程\tests\test_tools.py:257: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\integration_2d84x07h\\distill.jsonl' mode='r' encoding='utf-8'>
+  lines = [json.loads(l) for l in open(out, encoding="utf-8") if l.strip()]
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+E:\AI_WORK\AI_DEV_LLM\edge-llm-domain-handbook\03-示例工程\tests\test_tools.py:266: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\integration_2d84x07h\\sft.jsonl' mode='r' encoding='utf-8'>
+  self.assertEqual(len([l for l in open(sft, encoding="utf-8") if l.strip()]), 2)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+ok
+test_eval_end_to_end (test_tools.IntegrationTests.test_eval_end_to_end) ... E:\AI_WORK\AI_DEV_LLM\edge-llm-domain-handbook\03-示例工程\tests\test_tools.py:205: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\integration_2d84x07h\\eval\\report.json' mode='r' encoding='utf-8'>
+  rep = json.load(open(os.path.join(out, "report.json"), encoding="utf-8"))
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+ok
+test_vision_pipeline (test_tools.IntegrationTests.test_vision_pipeline) ... E:\AI_WORK\AI_DEV_LLM\edge-llm-domain-handbook\03-示例工程\tests\test_tools.py:230: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\integration_2d84x07h\\vision.json' mode='r' encoding='utf-8'>
+  rep = json.load(open(out, encoding="utf-8"))
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+ok
+test_voice_pipeline (test_tools.IntegrationTests.test_voice_pipeline) ... E:\AI_WORK\AI_DEV_LLM\edge-llm-domain-handbook\03-示例工程\tests\test_tools.py:246: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\integration_2d84x07h\\voice.json' mode='r' encoding='utf-8'>
+  rep = json.load(open(log, encoding="utf-8"))
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+ok
+test_gemma4_sliding_window (test_tools.MemoryCalcTests.test_gemma4_sliding_window) ... ok
+test_moe_active_params_and_cli (test_tools.MemoryCalcTests.test_moe_active_params_and_cli) ... ok
+test_qwen35_4b_weights_and_kv (test_tools.MemoryCalcTests.test_qwen35_4b_weights_and_kv) ... ok
+test_qwen35_kv_growth_only_full_attention (test_tools.MemoryCalcTests.test_qwen35_kv_growth_only_full_attention) ... ok
+test_python_files_compile (test_tools.SyntaxTests.test_python_files_compile) ... ok
+
+----------------------------------------------------------------------
+Ran 18 tests in 2.331s
+
+OK

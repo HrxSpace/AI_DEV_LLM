@@ -1,0 +1,12 @@
+{
+  "project_id": "demo-voice-assistant",
+  "domain": "设备巡检语音助手",
+  "goal": "现场语音提问、语音播报；离线优先；中文。ASR/TTS 作为外挂组件，核心 LLM 做理解与回答",
+  "tasks": ["asr", "qa", "audio_qa"],
+  "modalities": {"input": ["audio", "text"], "output": ["text"]},
+  "language": ["zh-CN"],
+  "training_machine": {"os": "ubuntu", "ram_gb": 64, "gpu": "NVIDIA RTX 4090 24GB", "vram_gb": 24},
+  "target_device": {"type": "mini_pc", "os": "ubuntu", "ram_gb": 16, "vram_gb": 0, "offline": true},
+  "constraints": {"commercial": true, "region": "CN", "license_allow": ["apache-2.0", "mit"], "strict_license": false, "need_audio": true},
+  "preferences": {"allow_cloud_gpu": true, "allow_teacher_api": false}
+}

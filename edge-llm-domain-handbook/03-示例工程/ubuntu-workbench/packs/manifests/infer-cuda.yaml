@@ -1,0 +1,20 @@
+id: infer-cuda
+name: 本机 GPU 推理（vLLM）
+kind: pip
+venv: infer-cuda
+depends_on: [core]
+version: "2026-12"
+license: "Apache-2.0（vLLM）"
+python: ">=3.10,<3.13"
+system_packages: [build-essential, python3-dev]
+pip_groups:
+  - index_url: "https://download.pytorch.org/whl/cu124"
+    packages: ["torch", "torchvision", "torchaudio"]
+  - packages: ["vllm"]
+external: []
+manual_steps:
+  - "vLLM 版本与 PyTorch/CUDA 驱动强相关；按官方 wheel 矩阵选择。"
+size_gb: 8.0
+gpu_required: true
+arch: [x86_64]
+notes: "适合训练机本地验证；端侧目标设备通常用 llama.cpp/Ollama。"

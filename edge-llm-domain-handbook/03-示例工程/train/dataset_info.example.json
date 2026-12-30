@@ -1,0 +1,16 @@
+{
+  "domain_train": {
+    "file_name": "train_sharegpt.json",
+    "formatting": "sharegpt",
+    "columns": {
+      "messages": "conversations"
+    }
+  },
+  "domain_val": {
+    "file_name": "val_sharegpt.json",
+    "formatting": "sharegpt",
+    "columns": {
+      "messages": "conversations"
+    }
+  }
+}

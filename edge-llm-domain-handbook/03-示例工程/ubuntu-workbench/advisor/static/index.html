@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Advisor · 端侧模型选型与硬件评估</title>
+<style>
+  :root { --bg:#0b1020; --panel:#121a2e; --panel2:#18223a; --text:#e8eefc; --muted:#93a4c3; --line:#26324f; --accent:#6ea8fe; --ok:#3ddc97; --warn:#ffb454; --bad:#ff6b6b; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:linear-gradient(180deg,#0b1020,#0d1427 55%,#0b1020); color:var(--text); font:14px/1.6 ui-sans-serif,system-ui,"Segoe UI","Microsoft YaHei",sans-serif; }
+  header { padding:28px 32px 18px; border-bottom:1px solid var(--line); display:flex; align-items:flex-end; justify-content:space-between; gap:16px; flex-wrap:wrap; }
+  h1 { margin:0; font-size:22px; letter-spacing:.2px; }
+  h1 span { color:var(--accent); }
+  .sub { color:var(--muted); font-size:13px; margin-top:6px; }
+  .pill { border:1px solid var(--line); background:var(--panel); color:var(--muted); padding:5px 10px; border-radius:999px; font-size:12px; }
+  main { display:grid; grid-template-columns:minmax(380px, .9fr) minmax(460px, 1.25fr); gap:20px; padding:20px 32px 40px; max-width:1500px; margin:0 auto; }
+  @media (max-width: 1050px) { main { grid-template-columns:1fr; } }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:16px; }
+  .panel h2 { font-size:14px; margin:0 0 10px; color:var(--muted); font-weight:600; letter-spacing:.4px; text-transform:uppercase; }
+  textarea { width:100%; min-height:380px; resize:vertical; background:#0a1224; color:#dbe7ff; border:1px solid var(--line); border-radius:10px; padding:12px; font:12px/1.55 ui-monospace,SFMono-Regular,Consolas,monospace; outline:none; }
+  textarea:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(110,168,254,.12); }
+  .row { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
+  button { cursor:pointer; border:1px solid var(--line); background:var(--panel2); color:var(--text); padding:8px 12px; border-radius:9px; font-size:13px; }
+  button:hover { border-color:var(--accent); }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#08101f; font-weight:700; }
+  .msg { margin-top:10px; color:var(--muted); min-height:22px; white-space:pre-wrap; }
+  .msg.err { color:var(--bad); }
+  .msg.ok { color:var(--ok); }
+  .cards { display:grid; gap:12px; }
+  .card { background:var(--panel2); border:1px solid var(--line); border-radius:12px; padding:12px 14px; }
+  .card .top { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+  .rank { color:var(--accent); font-weight:700; }
+  .name { font-size:16px; font-weight:700; }
+  .score { font-variant-numeric:tabular-nums; color:var(--ok); font-weight:700; }
+  .badges { display:flex; gap:6px; flex-wrap:wrap; margin:8px 0; }
+  .badge { font-size:11px; padding:2px 7px; border-radius:999px; border:1px solid var(--line); color:var(--muted); }
+  .badge.good { color:var(--ok); border-color:rgba(61,220,151,.35); }
+  .badge.warn { color:var(--warn); border-color:rgba(255,180,84,.35); }
+  ul { margin:6px 0 0; padding-left:18px; color:#c7d3ea; }
+  li { margin:3px 0; }
+  .kv { display:grid; grid-template-columns: 130px 1fr; gap:4px 10px; margin-top:8px; color:#c7d3ea; }
+  .kv div:nth-child(odd) { color:var(--muted); }
+  .sect { margin-top:16px; }
+  .sect h3 { font-size:13px; color:var(--accent); margin:0 0 6px; }
+  code { color:#b8d4ff; }
+  .small { font-size:12px; color:var(--muted); }
+  .hidden { display:none; }
+  .warnbox { border-left:3px solid var(--warn); background:rgba(255,180,84,.08); padding:8px 10px; border-radius:6px; margin:8px 0; color:#ffe0b3; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Advisor <span>· 端侧模型选型与硬件评估</span></h1>
+    <div class="sub">需求 → base 模型 / 训练硬件 / 目标设备 / 依赖能力包 / 评测计划。规则确定性，知识库版本化。</div>
+  </div>
+  <div class="pill">MVP 演示 · 非最终 UI · 生产界面集成到 TrainBench</div>
+</header>
+<main>
+  <section class="panel">
+    <h2>需求输入（requirement JSON）</h2>
+    <textarea id="req" spellcheck="false"></textarea>
+    <div class="row">
+      <button onclick="loadExample('compressor')">示例：工业售后</button>
+      <button onclick="loadExample('ocr')">示例：OCR</button>
+      <button onclick="loadExample('audio')">示例：语音</button>
+      <button class="primary" onclick="run()">校验并推荐</button>
+      <button onclick="validateOnly()">仅校验</button>
+    </div>
+    <div id="msg" class="msg"></div>
+    <div class="small" style="margin-top:10px">提示：`tasks`、`modalities`、`target_device` 为必填；商用场景务必设置 `constraints.commercial=true`。估算基于 2026-12-30 知识库，需真机复测。</div>
+  </section>
+  <section class="panel">
+    <h2>推荐结果</h2>
+    <div id="empty" class="small">点击“校验并推荐”查看 Top 3、训练计划、依赖与评测计划。</div>
+    <div id="result" class="hidden"></div>
+  </section>
+</main>
+<script>
+const examples = {
+  compressor: {
+    domain: "工业空压机售后",
+    goal: "现场工程师离线问答、SOP 步骤、工单 JSON 抽取，可选铭牌照片识别",
+    tasks: ["qa","sop","json_extraction","image_qa"],
+    modalities: {input:["text","image"], output:["text"]},
+    language: ["zh-CN"],
+    training_machine: {os:"ubuntu", cpu:"x86_64", ram_gb:32, gpu:"NVIDIA RTX 4060 Ti 16GB", vram_gb:16, disk_free_gb:300, cuda:"12.x"},
+    target_device: {type:"mini_pc", os:"ubuntu", ram_gb:8, vram_gb:0, offline:true},
+    constraints: {commercial:true, region:"CN", license_allow:["apache-2.0","mit"], strict_license:false, need_tool_calling:true, need_vision:true},
+    preferences: {allow_cloud_gpu:true, allow_teacher_api:false}
+  },
+  ocr: {
+    domain: "发票/单据 OCR 结构化",
+    goal: "拍照或扫描发票，输出字段 JSON；离线运行在 8GB 迷你主机",
+    tasks: ["ocr","json_extraction"],
+    modalities: {input:["image"], output:["text"]},
+    training_machine: {os:"ubuntu", ram_gb:64, gpu:"NVIDIA RTX 4090 24GB", vram_gb:24},
+    target_device: {type:"mini_pc", os:"ubuntu", ram_gb:8, vram_gb:0, offline:true},
+    constraints: {commercial:true, region:"CN", license_allow:["apache-2.0","mit"], strict_license:true, need_vision:true},
+    preferences: {allow_cloud_gpu:true, allow_teacher_api:false}
+  },
+  audio: {
+    domain: "设备巡检语音助手",
+    goal: "现场语音提问、语音播报；ASR/TTS 作为外挂组件",
+    tasks: ["asr","qa","audio_qa"],
+    modalities: {input:["audio","text"], output:["text"]},
+    training_machine: {os:"ubuntu", ram_gb:64, gpu:"NVIDIA RTX 4090 24GB", vram_gb:24},
+    target_device: {type:"mini_pc", os:"ubuntu", ram_gb:16, vram_gb:0, offline:true},
+    constraints: {commercial:true, region:"CN", license_allow:["apache-2.0","mit"], need_audio:true},
+    preferences: {allow_cloud_gpu:true, allow_teacher_api:false}
+  }
+};
+const ta = document.getElementById('req');
+const msg = document.getElementById('msg');
+const result = document.getElementById('result');
+const empty = document.getElementById('empty');
+function loadExample(name){ ta.value = JSON.stringify(examples[name], null, 2); msg.textContent='已加载示例，点击“校验并推荐”。'; msg.className='msg'; }
+function parseReq(){ try { return JSON.parse(ta.value); } catch(e){ throw new Error('JSON 解析失败：'+e.message); } }
+function showMsg(t, cls=''){ msg.textContent=t; msg.className='msg '+cls; }
+async function validateOnly(){
+  try { const r = await fetch('/api/validate', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(parseReq())}); const j=await r.json(); showMsg(j.valid ? '校验通过'+(j.warnings.length?'；警告：'+j.warnings.join('；'):'') : '校验失败：'+j.errors.join('；'), j.valid?'ok':'err'); } catch(e){ showMsg(e.message,'err'); }
+}
+function esc(s){ return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function card(x){
+  const s=x.suggested, m=s.memory_estimate_gb;
+  const risks = x.risks && x.risks.length ? `<div class="sect"><h3>风险/注意</h3><ul>${x.risks.map(r=>`<li>${esc(r)}</li>`).join('')}</ul></div>` : '';
+  const reasons = `<div class="sect"><h3>推荐理由</h3><ul>${x.reasons.map(r=>`<li>${esc(r)}</li>`).join('')}</ul></div>`;
+  return `<div class="card">
+    <div class="top"><div><span class="rank">#${x.rank}</span> <span class="name">${esc(x.name)}</span></div><div class="score">${x.score}</div></div>
+    <div class="badges">
+      <span class="badge good">${esc(x.license_id)}</span>
+      <span class="badge">${esc(x.params_b)}B 参数</span>
+      <span class="badge">${esc(s.quant)} · ${s.context_tokens} ctx</span>
+      <span class="badge ${s.tight?'warn':'good'}">估算 ${m.total_gb} GB / 可用 ${s.usable_gb} GB</span>
+      <span class="badge ${x.training_hw.local_fit?'good':'warn'}">${x.training_hw.local_fit?'本机可训':'需云 GPU/蒸馏'}</span>
+    </div>
+    <div class="kv">
+      <div>目标端估算</div><div>权重 ${m.weights_gb} + mmproj ${m.mmproj_gb} + KV ${m.kv_gb} + 开销 ${m.overhead_gb} = <b>${m.total_gb} GB</b></div>
+      <div>训练显存</div><div>约 ${x.training_hw.min_vram_gb} GB（本机 ${x.training_hw.training_machine_vram_gb} GB）</div>
+    </div>
+    ${reasons}${risks}
+  </div>`;
+}
+function render(out){
+  const recs = out.recommended.map(card).join('');
+  const tw = out.feasibility_warnings.map(w=>`<div class="warnbox">${esc(w)}</div>`).join('');
+  const tp = out.training_plan, dp = out.dependency_plan;
+  result.innerHTML = `<div class="cards">${recs}</div>
+    ${tw ? `<div class="sect"><h3>可行性提醒</h3>${tw}</div>`:''}
+    <div class="sect"><h3>训练计划</h3><div class="kv">
+      <div>后端/方法</div><div>${esc(tp.backend)} · ${esc(tp.method)} · ${esc(tp.precision)}</div>
+      <div>建议 GPU</div><div>${esc(tp.suggested_gpu)}</div>
+      <div>数据格式</div><div>${esc(tp.dataset_format)}；${esc(tp.notes)}</div>
+    </div></div>
+    <div class="sect"><h3>依赖能力包</h3><div class="kv">
+      <div>必装</div><div>${dp.required.map(p=>`<code>${esc(p)}</code>`).join(' ')}</div>
+      <div>可选</div><div>${dp.optional.map(p=>`<code>${esc(p)}</code>`).join(' ') || '—'}</div>
+      <div>下载估算</div><div>约 ${dp.estimated_download_gb} GB（以 packctl plan 为准）</div>
+    </div></div>
+    <div class="sect"><h3>评测计划</h3><ul>${out.evaluation_plan.map(e=>`<li><b>${esc(e.task)}</b>：${e.metrics.map(esc).join(', ')}</li>`).join('')}</ul></div>
+    <div class="sect"><h3>硬件建议</h3><div class="kv">
+      <div>训练机</div><div>${esc(out.hardware_advice.training_machine.advice)}</div>
+      <div>目标设备</div><div>${esc(out.hardware_advice.target_device.advice)}</div>
+    </div></div>
+    <div class="sect"><h3>下一步</h3><ul>${out.next_steps.map(s=>`<li>${esc(s)}</li>`).join('')}</ul></div>`;
+  empty.classList.add('hidden'); result.classList.remove('hidden');
+}
+async function run(){
+  try {
+    const r = await fetch('/api/recommend', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(parseReq())});
+    const j = await r.json();
+    if(!r.ok){ showMsg('失败：'+JSON.stringify(j.detail || j),'err'); return; }
+    showMsg('推荐完成 · 知识库 '+j.knowledge_base_version,'ok'); render(j);
+  } catch(e){ showMsg(e.message,'err'); }
+}
+loadExample('compressor');
+</script>
+</body>
+</html>

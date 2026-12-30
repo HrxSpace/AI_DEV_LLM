@@ -1,0 +1,102 @@
+version: "2026-12-30"
+
+tasks:
+  qa:
+    label: 领域问答
+    methods: [lora_sft]
+    metrics: [pass_rate, keyword_recall, latency_p95_ms]
+    suggested_samples: [1000, 5000]
+    notes: "先建 100–300 条金集；答案要有依据，不知道要拒答。"
+  sop:
+    label: 流程/SOP
+    methods: [lora_sft]
+    metrics: [pass_rate, must_include_rate, safety_coverage]
+    suggested_samples: [500, 3000]
+    notes: "顺序、安全前置、必含项；建议人工抽检。"
+  json_extraction:
+    label: 结构化抽取
+    methods: [lora_sft]
+    metrics: [json_valid_rate, field_accuracy, latency_p95_ms]
+    suggested_samples: [1000, 5000]
+    notes: "schema 校验 + 失败重试；gold 集包含字段级准确率。"
+  tool_calling:
+    label: 工具调用
+    methods: [lora_sft]
+    metrics: [tool_call_valid_rate, tool_call_success_rate, task_success_rate]
+    suggested_samples: [500, 3000]
+    notes: "工具白名单/参数校验；对齐 tool parser。"
+  image_qa:
+    label: 图像问答
+    methods: [lora_sft]
+    metrics: [pass_rate, image_token_budget, latency_p95_ms]
+    suggested_samples: [500, 3000]
+    notes: "限制图像分辨率/张数；视觉 token 计入上下文。"
+  video_qa:
+    label: 视频理解
+    methods: [lora_sft]
+    metrics: [pass_rate, frame_budget, latency_p95_ms]
+    suggested_samples: [200, 2000]
+    notes: "先抽帧/场景切分；按 token 预算控制帧数。"
+  ocr:
+    label: OCR/文档解析
+    methods: [lora_sft, prompt_only]
+    metrics: [cer, field_accuracy, table_structure_accuracy]
+    suggested_samples: [500, 3000]
+    notes: "优先专用 OCR 小模型 + LLM 校验；整页 300dpi 约 8580 token。"
+  doc_parsing:
+    label: 文档结构化
+    methods: [lora_sft, prompt_only]
+    metrics: [field_accuracy, reading_order_accuracy, table_structure_accuracy]
+    suggested_samples: [300, 2000]
+    notes: "版面/表格/公式/阅读顺序；保留坐标/原文用于溯源。"
+  reasoning:
+    label: 推理/数学
+    methods: [lora_sft, distillation]
+    metrics: [accuracy, avg_output_tokens, latency_p95_ms]
+    suggested_samples: [1000, 10000]
+    notes: "长 CoT 会增加端侧延迟；可蒸馏短推理。"
+  math:
+    label: 数学
+    methods: [lora_sft, distillation]
+    metrics: [accuracy, avg_output_tokens]
+    suggested_samples: [1000, 10000]
+    notes: "答案可验证；优先拒绝采样/蒸馏。"
+  coding:
+    label: 代码
+    methods: [lora_sft, distillation]
+    metrics: [pass_at_1, syntax_valid_rate]
+    suggested_samples: [1000, 10000]
+    notes: "单测验证；端侧小模型适合补全/小任务。"
+  summarization:
+    label: 摘要
+    methods: [lora_sft]
+    metrics: [rouge_l, human_preference]
+    suggested_samples: [500, 3000]
+  classification:
+    label: 分类
+    methods: [lora_sft]
+    metrics: [macro_f1, latency_p95_ms]
+    suggested_samples: [500, 5000]
+  rag:
+    label: RAG 问答
+    methods: [lora_sft, prompt_only]
+    metrics: [faithfulness, answer_relevance, retrieval_recall]
+    suggested_samples: [300, 2000]
+    notes: "知识频繁更新优先 RAG；SFT 教格式/拒答。"
+  asr:
+    label: 语音识别
+    methods: [prompt_only]
+    metrics: [cer, wer, rtf, first_token_ms]
+    suggested_samples: [0, 0]
+    notes: "语音组件；Qwen3-ASR 官方流式仅 vLLM；CPU 用 SenseVoice/Fun-ASR。"
+  audio_qa:
+    label: 音频理解
+    methods: [prompt_only]
+    metrics: [accuracy, latency_p95_ms]
+    suggested_samples: [0, 0]
+  tts:
+    label: 语音合成
+    methods: [prompt_only]
+    metrics: [mos, speaker_similarity, rtf, first_packet_ms]
+    suggested_samples: [0, 0]
+    notes: "CPU/ARM 用 Kokoro/Piper；GPU 克隆用 Qwen3-TTS/CosyVoice3。"

@@ -1,0 +1,13 @@
+# 核心脚本（memory_calc / prepare_dataset / generate_distill_data / build_distill_dataset /
+# eval_openai / benchmark_endpoint / chat_client / vision_pipeline / voice_pipeline）
+# 只使用 Python 3.10+ 标准库，无需安装任何包。
+#
+# 可选真实后端：
+# faster-whisper>=1.0
+# qwen-asr
+# piper-tts
+# opencv-python-headless
+# sounddevice
+# soundfile
+# numpy
+# huggingface_hub

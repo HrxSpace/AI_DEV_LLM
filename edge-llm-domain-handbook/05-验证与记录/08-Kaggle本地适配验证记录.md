@@ -1,0 +1,151 @@
+# Kaggle 本地适配验证记录（T4 / Cloudflare / Git）
+
+> 日期：2026-12-30　|　对象：`03-示例工程/ubuntu-workbench` 的 Kaggle 本地优先适配
+> 对应文档：`02-实战手册/15-Kaggle双T4开发与Cloudflare发布.md`
+> 原则：只记录实际执行过的命令与结果；Kaggle 2×T4 与 Cloudflare 实机验证仍待完成。
+
+---
+
+## 1. 环境
+
+| 环境 | 配置 | 用途 |
+| --- | --- | --- |
+| Windows 11 + PowerShell 7 | Python 3.11.9；PyYAML/FastAPI/uvicorn | Advisor 测试、packctl plan、脚本静态检查 |
+| WSL2 Ubuntu 24.04 LTS | x86_64；7.6GB RAM；无 GPU；用户级 pip/virtualenv；已装 cloudflared 2026.12.2 | 22 项 Advisor 测试、T4 规则、start_all/stop_all、cloudflared 安装/Quick Tunnel 部分验证 |
+| Kaggle 2×T4 | 未执行 | **未验证** |
+
+---
+
+## 2. Advisor T4/Kaggle 适配
+
+### 2.1 测试
+
+```bash
+cd 03-示例工程/ubuntu-workbench
+python -m unittest discover -s advisor/tests -v
+```
+
+结果：**Ran 22 tests ... OK**（Windows Python 3.11.9；WSL Ubuntu 24.04 Python 3.12.3 同样 22 项通过）。
+
+新增覆盖：
+
+- `hardware.yaml` 含 `t4_16g`、`t4x2_32g`；
+- T4/Kaggle requirement（`gpu: "2x NVIDIA Tesla T4 16GB"`、`vram_gb: 32`、`gpu_count: 2`）：
+  - `training_plan.precision = float16`；
+  - `training_plan.attn_impl = sdpa`；
+  - `training_plan.method = lora_fp16`；
+  - `dependency_plan.required` 含 `train-kaggle`、不含 `train-cuda`；
+  - `feasibility_warnings` 含 T4/BF16 与 Kaggle 会话警告；
+- 非 T4 仍为 `bfloat16` + `flash_attention_2` + `train-cuda`；
+- T4 多卡校验：`vram_gb > 16` 且未填 `gpu_count` 时给 warning。
+
+### 2.2 实际 T4 输出（节选）
+
+```text
+top Qwen3.5-4B Q4_K_M
+training_plan:
+  method=lora_fp16, precision=float16, attn_impl=sdpa, t4=True, kaggle=True
+  suggested_gpu=Kaggle 2×T4（FP16 + SDPA；4B 可单卡，9B 需双卡/DeepSpeed）
+dependency_plan.required: core, advisor, eval, export-gguf, train-kaggle
+dependency_plan.optional: infer-cpu
+feasibility_warnings:
+  - 检测到 T4/Turing：不支持原生 BF16 与 FlashAttention-2；请使用 FP16 + SDPA/eager；2×T4 无 NVLink，9B 需双卡 DeepSpeed/FSDP，需实测。
+  - Kaggle 为临时 Notebook：会话/配额结束即停止；请把代码放 GitHub、数据放 Kaggle Dataset/HF Hub，并把结果及时保存。
+```
+
+---
+
+## 3. Packs / `train-kaggle`
+
+```bash
+python packs/packctl.py plan --packs core,advisor,train-kaggle
+python packs/packctl.py plan --packs core,advisor,train-kaggle --json
+```
+
+结果：
+
+- 12 个 manifest 均可加载；`train-kaggle` 的 `venv_args` 为 `["--system-site-packages"]`；
+- plan 预览：`python3 -m venv --system-site-packages .../venvs/train-kaggle`；
+- `train-kaggle` 不包含 torch CUDA wheel，pip 组为 ms-swift/twinkle/transformers/accelerate/peft/datasets/deepspeed；
+- Windows 上正确提示“非 Ubuntu”“需要 NVIDIA GPU”；
+- **未验证**：在 Kaggle 上实际安装 `train-kaggle`、系统 torch 是否满足 ms-swift、双卡 9B。
+
+---
+
+## 4. Kaggle / Cloudflare 脚本
+
+### 4.1 Shell 语法
+
+```bash
+for f in scripts/*.sh scripts/kaggle/*.sh; do bash -n "$f"; done
+```
+
+结果：全部通过（含 `bootstrap.sh`、`check_kaggle.sh`、`install_cloudflared.sh`、`start_cloudflared.sh`、`start_all.sh`、`stop_all.sh`）。
+
+### 4.2 干跑与启动
+
+- `bash scripts/kaggle/bootstrap.sh --dry-run`：通过，打印计划（检查 → packctl → Node → npm → 可选 cloudflared → start_all）；
+- WSL 上 `EDGE_HOME=/home/hrx/edge-workbench bash scripts/kaggle/start_all.sh --no-trainbench --tunnel none`：
+  - Advisor 启动成功，`/health` 返回 `status=ok`；
+  - `stop_all.sh` 正常停止 Advisor（PID 文件/日志生效）；
+- WSL 上 `check_kaggle.sh`：按预期因无 GPU 返回 1；`torch` 未安装/无 GPU 被标记为 warning/fail，说明检查逻辑有效；**未在 2×T4 上验证**。
+
+### 4.3 cloudflared / Quick Tunnel
+
+- `install_cloudflared.sh`：在 WSL 下载并安装 `cloudflared 2026.12.2` 成功（下载较慢，~38MB，曾中断后手动续传完成）；
+- `TUNNEL_MODE=quick TUNNEL_TARGET_PORT=8765 start_cloudflared.sh`：
+  - 成功创建 Quick Tunnel URL 并打印；
+  - 进程存活、PID 文件写入；
+  - 6 秒内对新 URL 做 curl 时 DNS 尚未解析（`Could not resolve host`），Quick Tunnel 提示“可能需要一些时间才能可达”；
+  - **因此 Quick Tunnel 只记为“部分验证”**：URL 创建/进程/脚本链路通过，端到端 HTTPS 可达性未确认；
+- **未验证**：Named Tunnel、Cloudflare Access、TrainBench Host 允许、Kaggle 出站网络、Access 登录循环。
+
+> 说明：Cloudflare Quick Tunnel 的 URL 每次重启变化，且没有 Access 保护；正式使用应走 Named Tunnel + Access。
+
+---
+
+## 5. Git / 本地提交
+
+- 本地仓库：`E:\AI_WORK\AI_DEV_LLM`；分支 `main`；远端 `origin` = `git@github.com:HrxSpace/AI_DEV_LLM.git`；
+- 根 `.gitignore` 忽略 state/venv/模型/数据/checkpoint/日志/cloudflared/token/Kaggle 产物；
+- 根 `.gitattributes` 统一 LF/CRLF；
+- 提交内容：手册、启动工程、Kaggle/Cloudflare 脚本、T4 profile、文档、测试；
+- **未 push**（按用户要求先提交到本地；push 需 GitHub 认证）。
+
+---
+
+## 6. 未验证边界（汇总）
+
+- Kaggle 2×T4 实际环境、`bf16_supported=False`；
+- `train-kaggle` 在 Kaggle 上的实际安装（系统 torch 复用）；
+- ms-swift FP16 + SDPA 的 4B LoRA 训练、显存/NaN/OOM；
+- 2×T4 双卡 9B（DeepSpeed/FSDP）；
+- TrainBench 在 Kaggle 容器内的启动/任务页；
+- GGUF 转换/量化/llama.cpp CUDA；
+- Cloudflare Quick Tunnel 端到端可达性、Named Tunnel、Access；
+- Kaggle 上的 Git 认证与 push；
+- 本地无 GPU，不能替代 T4 实测。
+
+---
+
+## 7. 复现命令
+
+```bash
+cd 03-示例工程/ubuntu-workbench
+
+# Advisor / T4
+python -m unittest discover -s advisor/tests -v
+python -m compileall -q advisor packs
+
+# Packs
+python packs/packctl.py plan --packs core,advisor,train-kaggle --json
+
+# Kaggle scripts
+for f in scripts/*.sh scripts/kaggle/*.sh; do bash -n "$f"; done
+bash scripts/kaggle/bootstrap.sh --dry-run
+
+# WSL（已装 core+advisor）
+EDGE_HOME=$HOME/edge-workbench bash scripts/kaggle/start_all.sh --no-trainbench --tunnel none
+curl -s http://127.0.0.1:8765/health
+EDGE_HOME=$HOME/edge-workbench bash scripts/kaggle/stop_all.sh
+```

@@ -1,0 +1,10 @@
+services:
+  advisor:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.advisor
+    ports:
+      - "127.0.0.1:8765:8765"
+    volumes:
+      - ../advisor/kb:/app/advisor/kb:ro
+    restart: unless-stopped

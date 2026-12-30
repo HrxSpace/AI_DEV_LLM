@@ -1,0 +1,20 @@
+[Unit]
+Description=TrainBench Workbench (single-user)
+Documentation=file://%h/edge-workbench/ubuntu-workbench/README.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/edge-workbench/ubuntu-workbench
+Environment=EDGE_HOME=%h/edge-workbench
+Environment=HOST=127.0.0.1
+Environment=PORT=3000
+Environment=TRAINBENCH_ALLOWED_HOSTS=localhost,127.0.0.1
+ExecStart=%h/edge-workbench/ubuntu-workbench/scripts/start_trainbench.sh --mode npm
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+
+[Install]
+WantedBy=default.target

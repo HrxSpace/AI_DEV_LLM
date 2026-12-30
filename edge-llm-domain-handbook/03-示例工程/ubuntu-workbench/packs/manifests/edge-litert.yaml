@@ -1,0 +1,18 @@
+id: edge-litert
+name: 树莓派/移动端 LiteRT 导出
+kind: pip
+venv: edge-litert
+depends_on: [core]
+version: "2026-12"
+license: "Apache-2.0（LiteRT / AI Edge Torch）"
+python: ">=3.10,<3.13"
+system_packages: []
+pip_groups:
+  - packages: ["ai-edge-litert", "ai-edge-torch"]
+external: []
+manual_steps:
+  - "LiteRT 主要覆盖视觉/语音小模型；LLM 端侧仍优先 llama.cpp；导出后在目标板实测。"
+  - "树莓派 5 8GB 建议 0.5B–2B 级模型，且优先 Q4 量化。"
+size_gb: 2.0
+gpu_required: false
+notes: "AI Edge Torch 对 LLM 支持有限；不要假设所有 Qwen3.5 都能一键转 LiteRT。"

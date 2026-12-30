@@ -1,0 +1,67 @@
+# Python / environments
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+
+# Local workbench state (venvs, markers, task state, caches)
+state/
+.edge-workbench/
+edge-llm-domain-handbook/03-示例工程/ubuntu-workbench/state/
+edge-llm-domain-handbook/03-示例工程/ubuntu-workbench/.edge-workbench/
+
+# Models / data / checkpoints / outputs (large)
+models/
+outputs/
+saves/
+checkpoints/
+datasets/
+*.gguf
+*.rkllm
+*.rknn
+*.litertlm
+*.pte
+*.safetensors
+*.bin
+
+# Kaggle
+/kaggle/
+kaggle_output/
+.ipynb_checkpoints/
+*.ipynb_checkpoints/
+
+# Node / web
+node_modules/
+.npm/
+.vite/
+
+# Cloudflare / tunnels / credentials
+cloudflared/
+.cloudflared/
+*.pem
+*.key
+*.crt
+.env
+.env.*
+
+# Logs / PID files
+logs/
+*.log
+*.pid
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Test/demo outputs (keep samples/prepared if needed)
+edge-llm-domain-handbook/03-示例工程/samples/eval_out/
+edge-llm-domain-handbook/03-示例工程/samples/bench_out.*
+edge-llm-domain-handbook/03-示例工程/samples/distill_raw.jsonl*
+edge-llm-domain-handbook/03-示例工程/samples/sft_distill.jsonl
+edge-llm-domain-handbook/03-示例工程/samples/vision_out.json
+edge-llm-domain-handbook/03-示例工程/samples/voice_out.json
+edge-llm-domain-handbook/03-示例工程/samples/reply.wav

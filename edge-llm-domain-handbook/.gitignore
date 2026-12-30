@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Local models/outputs (large)
+models/
+outputs/
+saves/
+*.gguf
+*.rkllm
+*.rknn
+*.litertlm
+*.pte
+
+# Test/demo outputs (keep samples/prepared if you want reproducibility)
+samples/eval_out/
+samples/bench_out.*
+samples/distill_raw.jsonl*
+samples/sft_distill.jsonl
+samples/vision_out.json
+samples/voice_out.json
+samples/reply.wav
+
+# Secrets
+.env
+*.key

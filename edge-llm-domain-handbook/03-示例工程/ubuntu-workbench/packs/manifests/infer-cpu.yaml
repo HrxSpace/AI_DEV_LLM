@@ -1,0 +1,17 @@
+id: infer-cpu
+name: CPU 推理（llama.cpp Python 绑定）
+kind: pip
+venv: infer-cpu
+depends_on: [core]
+version: "2026-12"
+license: "MIT（llama-cpp-python）"
+python: ">=3.10,<3.13"
+system_packages: [build-essential, cmake, python3-dev]
+pip_groups:
+  - packages: ["llama-cpp-python"]
+external: []
+manual_steps:
+  - "如需 CUDA/Metal 加速，用对应 CMAKE_ARGS 重新构建；本包仅 CPU 默认构建。"
+size_gb: 0.5
+gpu_required: false
+notes: "用于端侧/无 GPU 推理验证；生产端侧更常用 llama.cpp 二进制。"

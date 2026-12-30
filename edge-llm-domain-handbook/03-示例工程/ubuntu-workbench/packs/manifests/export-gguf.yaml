@@ -1,0 +1,24 @@
+id: export-gguf
+name: 合并 LoRA 与导出 GGUF
+kind: pip
+venv: export-gguf
+depends_on: [core]
+version: "2026-12"
+license: "MIT（llama.cpp）/ Apache-2.0（其他）"
+python: ">=3.10,<3.13"
+system_packages: [build-essential, cmake, git]
+pip_groups:
+  - packages: ["huggingface_hub>=0.24", "safetensors>=0.4", "gguf>=0.10"]
+external:
+  - name: llama.cpp
+    url: "https://github.com/ggml-org/llama.cpp"
+    dest: "external/llama.cpp"
+    note: "用于 convert_hf_to_gguf.py 与 llama-quantize；本包不自动构建，按 manual_steps 执行。"
+manual_steps:
+  - "git clone https://github.com/ggml-org/llama.cpp external/llama.cpp"
+  - "cmake -S external/llama.cpp -B external/llama.cpp/build -DCMAKE_BUILD_TYPE=Release && cmake --build external/llama.cpp/build -j"
+  - "python external/llama.cpp/convert_hf_to_gguf.py <merged_model_dir> --outfile model.f16.gguf --outtype f16"
+  - "external/llama.cpp/build/bin/llama-quantize model.f16.gguf model.Q4_K_M.gguf Q4_K_M"
+size_gb: 2.0
+gpu_required: false
+notes: "合并 LoRA 需要训练框架（ms-swift/LLaMA-Factory）；本包只装导出工具。"

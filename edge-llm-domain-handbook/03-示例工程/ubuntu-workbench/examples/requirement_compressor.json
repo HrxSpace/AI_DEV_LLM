@@ -1,0 +1,13 @@
+{
+  "project_id": "demo-compressor-assistant",
+  "domain": "工业空压机售后",
+  "goal": "现场工程师离线问答、SOP 步骤、工单 JSON 抽取，可选铭牌照片识别",
+  "tasks": ["qa", "sop", "json_extraction", "image_qa"],
+  "modalities": {"input": ["text", "image"], "output": ["text"]},
+  "language": ["zh-CN"],
+  "data": {"sft_samples": 2000, "raw_corpus_docs": 30, "has_labels": true, "pii": true, "can_send_to_external_api": false},
+  "training_machine": {"os": "ubuntu", "cpu": "x86_64", "ram_gb": 32, "gpu": "NVIDIA RTX 4060 Ti 16GB", "vram_gb": 16, "disk_free_gb": 300, "cuda": "12.x"},
+  "target_device": {"type": "mini_pc", "os": "ubuntu", "ram_gb": 8, "vram_gb": 0, "cpu": "Intel N150", "offline": true, "max_latency_ms": 3000, "concurrency": 1},
+  "constraints": {"commercial": true, "region": "CN", "budget_cny": 0, "license_allow": ["apache-2.0", "mit"], "strict_license": false, "need_thinking": false, "need_tool_calling": true, "need_vision": true, "need_audio": false},
+  "preferences": {"user_level": "beginner", "training_method": "auto", "prefer_local_training": true, "allow_cloud_gpu": true, "allow_teacher_api": false}
+}

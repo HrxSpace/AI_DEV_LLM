@@ -1,0 +1,381 @@
+# 15 · Kaggle 双 T4 开发与 Cloudflare 发布
+
+> 目标：在 **Kaggle Notebook（Ubuntu 24.04.4 LTS + 2×T4 16GB）** 上验证工作台的 GPU 训练/导出链路，用 **GitHub** 做代码同步，用 **Cloudflare Tunnel** 把 Advisor/TrainBench 页面映射出来。
+> 前置：本地先完成开发与 CPU 侧回归（见 [`14-Ubuntu单用户训练工作台设计与实施.md`](14-Ubuntu单用户训练工作台设计与实施.md)）；Kaggle 只承担 GPU 相关验证。
+> 基准日期：2026-12-30。Kaggle 配额、T4 行为、Cloudflare 控制台入口可能变化，操作前以当前页面为准；本文不构成法律/安全意见。
+
+---
+
+## 0. 先看结论
+
+1. **本地优先**：在本地（Windows + WSL Ubuntu 24.04，无 GPU）完成代码、Advisor/Packs、脚本、文档、Git 和 CPU 侧回归；Kaggle 只验证 T4/CUDA/训练/导出。
+2. **Kaggle 是临时 Notebook，不是 24/7 服务器**：会话/配额结束即停止；没有公网入站端口；每次重启要重新启动服务和隧道。需要长期在线时改用真正的 VPS/GPU 服务器。
+3. **T4 是 Turing（SM75）**：没有原生 BF16、不支持 FlashAttention-2；训练必须用 **FP16 + SDPA/eager**，不要直接套用 `bf16 + flash_attention_2`。
+4. **2×T4 = 两张 16GB，无 NVLink**：不是一张 32GB 卡；4B FP16 LoRA 可单卡，9B 需双卡 DeepSpeed/FSDP 或 QLoRA（Qwen3.5 不建议 QLoRA），必须实测。
+5. **Cloudflare 用 Tunnel，不是 Pages**：Quick Tunnel 临时、URL 每次变化；Named Tunnel + 自定义域名 + Cloudflare Access 才适合稳定访问；**TrainBench 必须加 Access**。
+6. **Git 只放代码/文档/配置**：模型权重、数据、checkpoint、venv、token 不入 Git；数据放 Kaggle Dataset，模型/checkpoint 放 Hugging Face Hub 或 Kaggle Dataset。
+
+---
+
+## 1. 架构
+
+```text
+本地（Windows + WSL Ubuntu 24.04，无 GPU）
+  ├─ 开发/测试：Advisor、Packs、脚本、文档、T4 profile
+  ├─ git commit / tag
+  └─ GitHub（git@github.com:HrxSpace/AI_DEV_LLM.git）
+        │ clone / pull / push
+        ▼
+Kaggle Notebook（Ubuntu 24.04.4 LTS，2×T4 16GB）
+├─ /kaggle/working/AI_DEV_LLM/edge-llm-domain-handbook/03-示例工程/ubuntu-workbench
+├─ /kaggle/working/edge-workbench/state      # venv/marker/任务/日志（EDGE_HOME）
+├─ /kaggle/input/...                          # Kaggle Dataset（数据/模型）
+├─ Advisor    127.0.0.1:8765
+├─ TrainBench 127.0.0.1:3000
+└─ cloudflared（出站）
+     ├─ advisor.<domain>   → 127.0.0.1:8765   [Access]
+     └─ workbench.<domain> → 127.0.0.1:3000   [Access]
+```
+
+- Kaggle 内**不使用 systemd**；用 `nohup`/后台进程 + PID 文件，日志在 `$EDGE_HOME/state/logs`。
+- 服务只监听 `127.0.0.1`；Cloudflare Tunnel 从容器内出站连接，不需要 Kaggle 入站端口。
+- 本地/ Kaggle 使用**同一套代码**，通过环境变量和 `train-kaggle` 能力包区分，不复制代码。
+
+---
+
+## 2. Kaggle 约束（必须知道）
+
+| 约束 | 影响 | 应对 |
+| --- | --- | --- |
+| 会话有时限（通常约 12 小时/会话，具体以账户为准） | 到点服务停止、训练中断 | 分阶段训练；checkpoint 定期保存；不要跑长任务 |
+| GPU 每周配额（通常约 30 小时/周，具体以账户为准） | 不能无限试错 | 本地先跑 CPU/单测/干跑；Kaggle 只做 GPU 验证 |
+| 无公网入站端口 | 不能直接访问 `:3000` | Cloudflare Tunnel |
+| 容器重建后 venv/pip 丢失 | 每次重启要重装 | bootstrap 脚本；缓存 wheel；减少依赖 |
+| `/kaggle/working` 空间有限（约 20GB 量级，具体以环境为准） | 模型/checkpoint 可能写满 | 小数据；缓存放 `/kaggle/temp`；结果及时导出 |
+| 无 systemd/不适合常驻 | 不能直接套用 systemd 单元 | `scripts/kaggle/start_all.sh`/`stop_all.sh` |
+| Notebook 不是服务器 | 页面会随会话停止 | 只做验证/演示；长期服务另找 VPS/GPU 主机 |
+
+**结论**：Kaggle 适合“**GPU 验证 + 临时演示**”，不适合“稳定线上工作台”。
+
+---
+
+## 3. T4 训练适配
+
+### 3.1 为什么不能直接套用 bf16
+
+- T4 是 NVIDIA Turing 架构（compute capability 7.5），**没有原生 BF16**；BF16 需要 Ampere（SM80）及以上。
+- FlashAttention-2 同样要求 Ampere/Ada/Hopper，T4 不支持；`--attn_impl flash_attention_2` 会失败或不适用。
+- 因此 T4 训练使用：
+
+```bash
+--torch_dtype float16
+--attn_impl sdpa        # 或 eager；不要用 flash_attention_2
+```
+
+- 具体 ms-swift 参数名/默认值以当前版本 `--help` 为准；如果 FP16 出现溢出/NaN，降低学习率/序列长度，或改用 `eager` 排查。
+- 本工程的 Advisor 已支持 T4 识别：`training_machine.gpu` 含 `T4`/`Turing` 或 `compute_capability=7.5` 时，`training_plan` 输出 `precision=float16`、`attn_impl=sdpa`、`method=lora_fp16`，并推荐 `train-kaggle` 能力包。
+
+### 3.2 显存与模型档位
+
+| 模型 | 训练方法 | 单 T4 16GB | 2×T4 32GB | 备注 |
+| --- | --- | --- | --- | --- |
+| Qwen3.5-4B | FP16 LoRA | 预计可（约 10GB 级） | 可 | 优先验证；`max_length=2048` 起步 |
+| Qwen3.5-9B | FP16 LoRA | 预计不够（约 22GB 级） | 需 DeepSpeed/FSDP 或 QLoRA | Qwen3.5 不建议 QLoRA；必须实测 |
+| Qwen3.5-0.8B/2B | FP16 LoRA | 很宽裕 | 可 | 用于快速跑通链路/基线 |
+| 27B+ | LoRA | 不够 | 不够/很紧 | 不在 Kaggle 2×T4 上做 |
+
+> 以上为模型级估算，不是实测；实际显存受 batch、序列长度、视觉 token、优化器、DeepSpeed 配置影响。必须记录 `nvidia-smi` 峰值。
+
+### 3.3 2×T4 多卡
+
+- 两张 T4 没有 NVLink，通信走 PCIe；DDP/DeepSpeed/FSDP 有额外开销；
+- 先用单卡跑通 4B；再尝试双卡 9B，记录吞吐/显存/稳定性；
+- TrainBench 的显存估算/并行规划按当前版本为准，不保证覆盖 T4 的 FP16/双卡细节；以真机为准。
+
+---
+
+## 4. Git / GitHub 工作流
+
+### 4.1 本地准备（已完成/建议）
+
+- 本地仓库：`E:\AI_WORK\AI_DEV_LLM`；默认分支 `main`；远端 `origin` 为 `git@github.com:HrxSpace/AI_DEV_LLM.git`；
+- 根 `.gitignore` 忽略 `state/`、venv、模型、checkpoint、数据、日志、`cloudflared`、token、Kaggle 产物；
+- `.gitattributes` 统一 shell/Python/Markdown 为 LF，PowerShell 为 CRLF；
+- 提交前检查：
+  ```bash
+  git status --short
+  git diff --cached --stat
+  git ls-files | Select-String -Pattern '\.(gguf|safetensors|bin|env|key|pem)$'
+  ```
+- 不要把模型/数据/token 提交；不要用 Git LFS 存大权重（除非明确需要且配额允许）。
+
+### 4.2 Kaggle 上拉取代码
+
+推荐用 **GitHub SSH deploy key**（写权限）或 fine-grained PAT；凭据放 **Kaggle Secrets**，不要写进 notebook。
+
+**SSH deploy key（推荐）**：
+
+```bash
+mkdir -p ~/.ssh
+# 在 Kaggle Secrets 中保存 GITHUB_DEPLOY_KEY（私钥）；不要打印到 notebook
+printf '%s\n' "$GITHUB_DEPLOY_KEY" > ~/.ssh/id_ed25519
+chmod 600 ~/.ssh/id_ed25519
+ssh-keyscan github.com >> ~/.ssh/known_hosts 2>/dev/null
+git clone git@github.com:HrxSpace/AI_DEV_LLM.git /kaggle/working/AI_DEV_LLM
+```
+
+> 在 GitHub 仓库 Settings → Deploy keys 添加对应公钥，勾选 “Allow write access”（如需要从 Kaggle push）。
+
+**PAT 方式（备选）**：使用 fine-grained PAT，只给目标仓库 `Contents: Read and write`；通过 `GIT_ASKPASS` 或临时 credential helper 使用，不要把 token 写进 remote URL/日志。
+
+### 4.3 提交与同步
+
+```bash
+cd /kaggle/working/AI_DEV_LLM
+git config user.name "your-name"
+git config user.email "your-email@example.com"
+git pull --rebase origin main
+# 修改代码/文档
+git add <files>
+git commit -m "feat: ..."
+git push origin main
+```
+
+- 在 Kaggle 上优先做**小改动/验证脚本**；大改动回本地开发；
+- 每次 Kaggle 会话开始先 `git pull --rebase`，结束前提交/推送；
+- 不要把 notebook 输出大文件、模型、数据提交；Kaggle 结果写回 `05-验证与记录/` 的小结即可；
+- 冲突时先 `git pull --rebase`，手工解决；不要强制推送共享分支。
+
+---
+
+## 5. Kaggle 操作步骤
+
+> 以下命令假设仓库已克隆到 `/kaggle/working/AI_DEV_LLM`，并进入 `edge-llm-domain-handbook/03-示例工程/ubuntu-workbench`。
+
+### 5.1 创建 Notebook
+
+1. Kaggle → Create → New Notebook；
+2. Settings → Accelerator → **GPU T4 x2**；Internet → **On**；
+3. 如需挂载数据/模型，Add Input → Kaggle Dataset（挂到 `/kaggle/input`）；
+4. 在 Kaggle **Secrets** 中添加需要的凭据（例如 `GITHUB_DEPLOY_KEY`、`HF_TOKEN`、`CF_TUNNEL_TOKEN`）；不要写进 notebook 输出；
+5. 首次克隆仓库（见 §4.2）。
+
+### 5.2 环境检查
+
+```bash
+cd /kaggle/working/AI_DEV_LLM/edge-llm-domain-handbook/03-示例工程/ubuntu-workbench
+bash scripts/kaggle/check_kaggle.sh
+```
+
+预期：Ubuntu 24.04、2×T4、CUDA torch 可用、`bf16_supported: False`；失败项先修复。  
+注意：T4 的 `bf16_supported` 为 False 是**预期**，不是故障；训练用 FP16 + SDPA。
+
+### 5.3 一键引导（推荐先不启隧道）
+
+```bash
+# 干跑，先看计划
+bash scripts/kaggle/bootstrap.sh --dry-run --tunnel none
+
+# 真正执行：安装 core/advisor/train-kaggle、用户级 Node/TrainBench、启动 Advisor/TrainBench
+bash scripts/kaggle/bootstrap.sh --tunnel none
+```
+
+`bootstrap.sh` 做：
+
+- `check_kaggle.sh`（可用 `--skip-check` 跳过）；
+- `packctl install --packs core,advisor,train-kaggle --execute --yes --skip-apt`；
+- 如无 Node，下载 Node 22 用户级 tarball 到 `$EDGE_HOME/node`；
+- `npm install -g --prefix $EDGE_HOME/npm @modelscope/trainbench`；
+- 启动 Advisor（127.0.0.1:8765）和 TrainBench（127.0.0.1:3000）；
+- 日志在 `$EDGE_HOME/state/logs`，PID 在 `$EDGE_HOME/state/pids`。
+
+启动后本地（Kaggle 容器内）检查：
+
+```bash
+curl -s http://127.0.0.1:8765/health
+curl -s -X POST http://127.0.0.1:8765/api/recommend \
+  -H 'Content-Type: application/json' \
+  --data-binary @examples/requirement_compressor.json | jq '.recommended[0] | {name, suggested}'
+```
+
+> `train-kaggle` 使用 `--system-site-packages` 复用 Kaggle 预装 CUDA torch；不安装 cu124 torch wheel。若系统 torch 版本不满足 ms-swift，按官方安装矩阵调整，不要在 Kaggle 上盲目重装驱动。
+
+### 5.4 T4 训练（Qwen3.5-4B FP16 LoRA）
+
+**TrainBench 页面**：Train 页 → 模型 `Qwen/Qwen3.5-4B` → LoRA → 数据集 → 选择 GPU → 提交；注意把 dtype/attn 改为 **FP16 + SDPA/eager**（若页面暴露该参数）；先单卡跑通，再试双卡。
+
+**命令行等价示例**（以当前 ms-swift 参数为准；需在 `train-kaggle` venv 中运行）：
+
+```bash
+source "$HOME/edge-workbench/state/venvs/train-kaggle/bin/activate"  # Kaggle 上 EDGE_HOME 通常是 /kaggle/working/edge-workbench
+export USE_SWIFT_V5=1
+export CUDA_VISIBLE_DEVICES=0
+
+swift sft \
+  --model Qwen/Qwen3.5-4B \
+  --attn_impl sdpa \
+  --task_type causal_lm \
+  --torch_dtype float16 \
+  --dataset data/compressor_sft.jsonl \
+  --tuner lora --lora_rank 8 --lora_alpha 32 --target_modules all-linear \
+  --num_train_epochs 3 \
+  --per_device_train_batch_size 1 \
+  --gradient_accumulation_steps 8 \
+  --learning_rate 1e-4 \
+  --max_length 2048 \
+  --output_dir /kaggle/working/output/qwen35-4b-t4
+```
+
+- `--dataset` 的路径/注册方式以当前版本为准；先小样本（100–300 条）跑通，再扩到 1k–3k；
+- 4B 单卡先跑；9B 双卡需 DeepSpeed/FSDP 配置，需实测；Qwen3.5 不建议 QLoRA；
+- 记录峰值显存、每 step 时间、是否 NaN/OOM；结果写入 `05-验证与记录/`。
+
+### 5.5 评测、导出与保存
+
+- 评测/导出在 TrainBench 页面或 `swift eval`/`swift export`（参数以当前版本为准）；
+- GGUF 转换/量化用 `export-gguf` 能力包的手工步骤（llama.cpp）；T4 上可先验证 HF 合并/评测，GGUF 量化可在 CPU/GPU 上做；
+- **Kaggle 会话结束会丢失 `/kaggle/working` 之外的缓存**；把最终 checkpoint/GGUF/报告保存到 Hugging Face Hub 或 Kaggle Dataset，或在会话结束前下载；
+- 不要把大权重提交到 GitHub。
+
+### 5.6 停止与重启
+
+```bash
+bash scripts/kaggle/stop_all.sh
+# 重新启动（已安装依赖时）：
+bash scripts/kaggle/start_all.sh --tunnel none
+```
+
+---
+
+## 6. Cloudflare Tunnel / Access
+
+### 6.1 Quick vs Named
+
+| 方式 | 需要域名 | URL 稳定 | Access | 适用 |
+| --- | --- | --- | --- | --- |
+| Quick Tunnel | 否 | 否（每次变化） | 不能（`trycloudflare.com` 不属于你的 zone） | 临时验证/本地演示 |
+| Named Tunnel | 是（域名托管在 Cloudflare） | 是 | 可以 | 长期/半长期访问，推荐 |
+
+**不要用 Cloudflare Pages**：Pages 只托管静态页面；我们的 FastAPI/TrainBench 是动态服务，必须用 Tunnel。
+
+### 6.2 安装与 Quick Tunnel
+
+```bash
+bash scripts/kaggle/install_cloudflared.sh
+TUNNEL_MODE=quick bash scripts/kaggle/start_cloudflared.sh
+# 查看 URL
+grep -oE 'https://[a-zA-Z0-9.-]+\.trycloudflare\.com' "$HOME/edge-workbench/state/logs/cloudflared-quick.log" | head -n 1
+```
+
+- Quick Tunnel 默认映射 `TUNNEL_TARGET_PORT`（默认 3000 = TrainBench）；要映射 Advisor，另起一个 quick tunnel（不同日志/PID）或改用 Named；
+- Quick Tunnel 没有 Access 保护；**只用于临时验证，不要长期暴露 TrainBench**；
+- `start_all.sh --tunnel quick` 会把 `TRAINBENCH_ALLOWED_HOSTS` 临时设为 `*`（Host 未知），这是风险点；验证完请停止隧道。
+
+### 6.3 Named Tunnel + Access（推荐）
+
+1. Cloudflare Dashboard → Zero Trust → Networks → Tunnels → Create a tunnel → Cloudflared → 命名（如 `edge-workbench`）；
+2. 复制 connector token，存入 **Kaggle Secrets** `CF_TUNNEL_TOKEN`；
+3. 在 Tunnel 的 Public Hostnames 添加：
+   - `workbench.<你的域名>` → `http://127.0.0.1:3000`
+   - `advisor.<你的域名>` → `http://127.0.0.1:8765`
+4. Zero Trust → Access → Applications → Add a self-hosted application：
+   - 域名填 `workbench.<你的域名>`（以及 `advisor.<你的域名>`）；
+   - Policy：Allow → Emails → 只填你的邮箱；Identity provider 可用 One-time PIN；
+   - 建议对 TrainBench 强制 Access，Advisor 也建议加；
+5. Kaggle 中：
+
+```bash
+export CF_TUNNEL_TOKEN='...'          # 从 Kaggle Secrets 注入，不要写进仓库
+export WORKBENCH_HOST='workbench.<你的域名>'
+TUNNEL_MODE=named bash scripts/kaggle/bootstrap.sh \
+  --skip-check --tunnel named --workbench-host "$WORKBENCH_HOST"
+```
+
+- `start_all.sh` 会把 `TRAINBENCH_ALLOWED_HOSTS` 设为 `localhost,127.0.0.1,$WORKBENCH_HOST`，避免 Vite Host 拒绝；
+- Advisor 通过隧道访问时，页面和 `/api` 同源，不需要额外 CORS；
+- 如果 Cloudflare Access 登录后 TrainBench 的 WebSocket/HMR 异常，可先只用 Advisor，或检查 Access 对 WebSocket 的支持；生产可改用静态构建/反向代理；
+- **不要在没有 Access 的情况下暴露 TrainBench**：它能执行任务/访问数据/调用模型，风险高于普通聊天页。
+
+### 6.4 本地验证 Cloudflare 链路（可选）
+
+本地 WSL 上也可以安装 `cloudflared`，用 Quick Tunnel 映射本地 Advisor/TrainBench，验证出站隧道和 Host 允许；这不能替代 Kaggle 的网络验证（Kaggle 出站策略可能不同）。Named Tunnel + Access 需要你的域名/账号，建议在有域名后单独验证。
+
+---
+
+## 7. 本地已验证 / Kaggle 待验证
+
+### 7.1 本地已验证（2026-12-30）
+
+- 原 18 项测试通过；Advisor **22 项**测试通过（Windows + WSL Ubuntu 24.04）；
+- WSL Ubuntu 24.04：`check_ubuntu.sh`、`core+advisor` 安装、`smoke_test.sh`（5 通过 0 失败）；
+- T4 适配：`t4_16g`/`t4x2_32g` 知识库；T4 场景输出 `float16`、`sdpa`、`lora_fp16`、`train-kaggle`；
+- `train-kaggle` manifest 可 `plan`，`venv_args` 预览 `--system-site-packages`；
+- `scripts/kaggle/*.sh` 全部 `bash -n` 通过；`bootstrap.sh --dry-run` 通过；
+- WSL 上 `start_all.sh`/`stop_all.sh` 启动/停止 Advisor 通过；
+- `cloudflared 2026.12.2` 安装成功；Quick Tunnel 能创建 URL/进程存活，但 6 秒内对新 URL 的 curl 因 DNS 未解析失败（端到端可达性未确认，见 `08-Kaggle本地适配验证记录.md`）。
+
+### 7.2 Kaggle 待验证（不要声称已通过）
+
+- Kaggle 2×T4 实际环境、`bf16_supported=False`；
+- `train-kaggle` 在 Kaggle 上的完整安装（复用系统 torch）；
+- ms-swift FP16 + SDPA 的 4B LoRA 训练、显存/稳定性；
+- 2×T4 双卡 9B（DeepSpeed/FSDP）；
+- TrainBench 在 Kaggle 容器内的实际启动/任务页；
+- GGUF 转换/量化/llama.cpp CUDA；
+- Cloudflare Quick/Named Tunnel + Access 在 Kaggle 出站网络下的稳定性；
+- 本地无 GPU，不能替代 T4 实测。
+
+---
+
+## 8. 常见问题
+
+| 现象 | 原因 | 处理 |
+| --- | --- | --- |
+| `check_kaggle.sh` 报 1 张 GPU | Notebook Accelerator 没选 T4 x2 | Settings → Accelerator → GPU T4 x2 |
+| `bf16_supported=False` | T4 正常 | 用 FP16 + SDPA；不要用 bf16/FA2 |
+| `flash_attention_2` 报错 | T4 不支持 | `--attn_impl sdpa` 或 `eager` |
+| `train-kaggle` 安装失败 | 系统 torch 版本/依赖冲突 | 先 `python -c "import torch"`；按 ms-swift 安装矩阵调整；不要重复装 torch |
+| TrainBench 启动失败 | 没有 ms-swift / Node / 端口 | 看 `state/logs/trainbench.log`；确认 `train-kaggle`、`node --version`、端口 |
+| 页面 502/超时 | Kaggle 会话停止/隧道断开 | 重启服务与隧道；Kaggle 不是常驻服务器 |
+| Vite 报 Host 不允许 | 隧道域名未加入 allowlist | 设置 `WORKBENCH_HOST`/`TRAINBENCH_ALLOWED_HOSTS` |
+| Access 登录循环 | Cookie/域名/策略 | 检查 Access 应用域名、邮箱策略、HTTPS |
+| 磁盘写满 | 模型/checkpoint/缓存 | 清 `/kaggle/temp`；结果导出；小数据 |
+| Git push 被拒 | 没有写权限/分支落后 | 用 deploy key 写权限；`git pull --rebase` 后 push |
+| 会话结束代码丢失 | 没 push | 结束前 commit/push；重要产物导出 |
+
+---
+
+## 9. 验收清单
+
+- [ ] 本地 22 项 Advisor 测试 + 原 18 项测试 + QA 通过
+- [ ] 本地 `scripts/kaggle/*.sh` 语法/干跑通过
+- [ ] 本地 git 提交完成；远端 `git@github.com:HrxSpace/AI_DEV_LLM.git`
+- [ ] Kaggle 克隆成功；`check_kaggle.sh` 显示 2×T4、CUDA、`bf16_supported=False`
+- [ ] `bootstrap.sh --tunnel none` 成功；Advisor/TrainBench 容器内可访问
+- [ ] 4B FP16 LoRA 单卡跑通；记录显存/耗时/稳定性
+- [ ] 9B 双卡（可选）跑通/记录问题
+- [ ] 评测/导出/GGUF 至少一项跑通并保存产物
+- [ ] Cloudflare Named Tunnel + Access 验证；TrainBench 未裸奔
+- [ ] 结果写回 `05-验证与记录/`；更新知识库估算
+- [ ] 无模型/数据/token 进入 Git
+
+---
+
+## 10. 参考
+
+- [`14-Ubuntu单用户训练工作台设计与实施.md`](14-Ubuntu单用户训练工作台设计与实施.md)
+- [`03-示例工程/ubuntu-workbench/README.md`](../03-示例工程/ubuntu-workbench/README.md)
+- [`scripts/kaggle/bootstrap.sh`](../03-示例工程/ubuntu-workbench/scripts/kaggle/bootstrap.sh)
+- [`scripts/kaggle/check_kaggle.sh`](../03-示例工程/ubuntu-workbench/scripts/kaggle/check_kaggle.sh)
+- [`scripts/kaggle/start_all.sh`](../03-示例工程/ubuntu-workbench/scripts/kaggle/start_all.sh)
+- [`scripts/kaggle/start_cloudflared.sh`](../03-示例工程/ubuntu-workbench/scripts/kaggle/start_cloudflared.sh)
+- [`packs/manifests/train-kaggle.yaml`](../03-示例工程/ubuntu-workbench/packs/manifests/train-kaggle.yaml)
+- Kaggle 官方文档（Notebooks/GPU/Secrets/Datasets）：https://www.kaggle.com/docs
+- Cloudflare Tunnel 文档：https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/
+- Cloudflare Access 文档：https://developers.cloudflare.com/cloudflare-one/applications/
+- ms-swift 文档：https://modelscope.github.io/ms-swift-space/en/docs/latest/
+- TrainBench：https://github.com/modelscope/trainbench
+
+---
+
+> **边界声明**：本文的 Kaggle 双 T4、Cloudflare Tunnel/Access 步骤是本地优先适配后的操作手册；截至 2026-12-30，本地只验证了脚本语法、Advisor T4 规则、bootstrap 干跑和 Advisor 启动/停止，**尚未在 Kaggle 2×T4 上实际训练/建隧道**。首次 Kaggle 验证后，请把结果写回 `05-验证与记录/` 并更新本文。

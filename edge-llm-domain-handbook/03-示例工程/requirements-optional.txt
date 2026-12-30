@@ -1,0 +1,25 @@
+# 真实模型/训练/部署的可选依赖（按需安装，不要一次性全装）
+# 语音
+faster-whisper>=1.0
+qwen-asr
+piper-tts
+sounddevice
+soundfile
+numpy
+# 视频抽帧
+opencv-python-headless
+# 模型下载
+huggingface_hub
+# 训练：LLaMA-Factory（按官方安装说明）
+# llamafactory[torch,metrics]
+# 训练：Unsloth（请使用官方安装脚本，Qwen3.5 需要 transformers v5）
+# unsloth
+# unsloth_zoo
+# 推理：vLLM（Linux + NVIDIA，Qwen3.5 需较新版本）
+# vllm
+# 评测工具（可选，与本工程自带轻量脚本互补）
+# lm-eval
+# opencompass
+# vlmevalkit
+# ragas
+# deepeval

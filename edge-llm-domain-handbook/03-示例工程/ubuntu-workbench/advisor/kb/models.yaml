@@ -1,0 +1,419 @@
+version: "2026-12-30"
+models:
+  - id: Qwen/Qwen3.5-0.8B
+    name: Qwen3.5-0.8B
+    family: Qwen3.5
+    params_b: 0.873
+    active_params_b: 0.873
+    input_modalities: [text, image, video]
+    output_modalities: [text]
+    context_tokens: 262144
+    license_id: apache-2.0
+    release: "2026-02"
+    tasks: [qa, sop, json_extraction, tool_calling, image_qa, video_qa, summarization, classification, rag]
+    features: [vision, video, tool_calling, thinking, chinese, long_context, json]
+    quality_tier: 2.0
+    quant_sizes_gb: {Q4_K_M: 0.50, Q8_0: 0.76}
+    mmproj_gb: 0.19
+    kv_kib_per_token: 12
+    training: {lora_bf16_vram_gb: 3, full_ft_vram_gb: 12, qlora_recommended: false, train_gpu_hours_2k: [0.5, 2]}
+    target_min_ram_gb: 4
+    runtimes: [llama.cpp, ollama, vllm, mlx]
+    notes: "极小端侧原型/单任务；视觉与 OCR 能力有限；默认思考，可关闭。"
+    sources: ["https://huggingface.co/Qwen/Qwen3.5-0.8B"]
+
+  - id: Qwen/Qwen3.5-2B
+    name: Qwen3.5-2B
+    family: Qwen3.5
+    params_b: 2.274
+    active_params_b: 2.274
+    input_modalities: [text, image, video]
+    output_modalities: [text]
+    context_tokens: 262144
+    license_id: apache-2.0
+    release: "2026-02"
+    tasks: [qa, sop, json_extraction, tool_calling, image_qa, video_qa, summarization, classification, rag]
+    features: [vision, video, tool_calling, thinking, chinese, long_context, json]
+    quality_tier: 2.5
+    quant_sizes_gb: {Q4_K_M: 1.19, Q8_0: 1.87}
+    mmproj_gb: 0.62
+    kv_kib_per_token: 12
+    training: {lora_bf16_vram_gb: 5, full_ft_vram_gb: 20, qlora_recommended: false, train_gpu_hours_2k: [1, 3]}
+    target_min_ram_gb: 6
+    runtimes: [llama.cpp, ollama, vllm, mlx]
+    notes: "8GB 档省内存候选；适合单任务/短回答；原生图/视频。"
+    sources: ["https://huggingface.co/Qwen/Qwen3.5-2B"]
+
+  - id: Qwen/Qwen3.5-4B
+    name: Qwen3.5-4B
+    family: Qwen3.5
+    params_b: 4.66
+    active_params_b: 4.66
+    input_modalities: [text, image, video]
+    output_modalities: [text]
+    context_tokens: 262144
+    license_id: apache-2.0
+    release: "2026-02"
+    tasks: [qa, sop, json_extraction, tool_calling, image_qa, video_qa, summarization, classification, reasoning, math, coding, rag]
+    features: [vision, video, tool_calling, thinking, chinese, long_context, json]
+    quality_tier: 3.6
+    quant_sizes_gb: {Q4_K_M: 2.55, Q8_0: 4.17}
+    mmproj_gb: 0.63
+    kv_kib_per_token: 32
+    training: {lora_bf16_vram_gb: 10, full_ft_vram_gb: 40, qlora_recommended: false, train_gpu_hours_2k: [2, 6]}
+    target_min_ram_gb: 8
+    runtimes: [llama.cpp, ollama, vllm, sglang, mlx]
+    notes: "8GB 端侧甜点；原生多模态；默认思考；llama.cpp 需 2026-02 后版本；Unsloth 不建议 QLoRA。"
+    sources: ["https://huggingface.co/Qwen/Qwen3.5-4B"]
+
+  - id: Qwen/Qwen3.5-9B
+    name: Qwen3.5-9B
+    family: Qwen3.5
+    params_b: 9.653
+    active_params_b: 9.653
+    input_modalities: [text, image, video]
+    output_modalities: [text]
+    context_tokens: 262144
+    license_id: apache-2.0
+    release: "2026-02"
+    tasks: [qa, sop, json_extraction, tool_calling, image_qa, video_qa, summarization, classification, reasoning, math, coding, rag]
+    features: [vision, video, tool_calling, thinking, chinese, long_context, json]
+    quality_tier: 4.0
+    quant_sizes_gb: {Q4_K_M: 5.29, Q8_0: 8.87}
+    mmproj_gb: 0.86
+    kv_kib_per_token: 32
+    training: {lora_bf16_vram_gb: 22, full_ft_vram_gb: 80, qlora_recommended: false, train_gpu_hours_2k: [4, 12]}
+    target_min_ram_gb: 16
+    runtimes: [llama.cpp, ollama, vllm, sglang, mlx]
+    notes: "16GB 档主力；bf16 LoRA 约 22GB；24GB 显卡更稳。"
+    sources: ["https://huggingface.co/Qwen/Qwen3.5-9B"]
+
+  - id: Qwen/Qwen3.5-27B
+    name: Qwen3.5-27B
+    family: Qwen3.5
+    params_b: 27.78
+    active_params_b: 27.78
+    input_modalities: [text, image, video]
+    output_modalities: [text]
+    context_tokens: 262144
+    license_id: apache-2.0
+    release: "2026-02"
+    tasks: [qa, sop, json_extraction, tool_calling, image_qa, video_qa, summarization, classification, reasoning, math, coding, rag]
+    features: [vision, video, tool_calling, thinking, chinese, long_context, json]
+    quality_tier: 4.6
+    quant_sizes_gb: {Q4_K_M: 15.59, Q8_0: 26.63}
+    mmproj_gb: 0.86
+    kv_kib_per_token: 64
+    training: {lora_bf16_vram_gb: 56, full_ft_vram_gb: 200, qlora_recommended: false, train_gpu_hours_2k: [10, 30]}
+    target_min_ram_gb: 24
+    runtimes: [llama.cpp, vllm, sglang, mlx]
+    notes: "24GB 档高质量；Q4 约 15.6GB + KV/mmproj；训练建议 80GB 或多卡。"
+    sources: ["https://huggingface.co/Qwen/Qwen3.5-27B"]
+
+  - id: Qwen/Qwen3.5-35B-A3B
+    name: Qwen3.5-35B-A3B
+    family: Qwen3.5
+    params_b: 35.95
+    active_params_b: 3.0
+    input_modalities: [text, image, video]
+    output_modalities: [text]
+    context_tokens: 262144
+    license_id: apache-2.0
+    release: "2026-02"
+    tasks: [qa, sop, json_extraction, tool_calling, image_qa, video_qa, summarization, classification, reasoning, math, coding, rag]
+    features: [vision, video, tool_calling, thinking, chinese, long_context, json]
+    quality_tier: 4.7
+    quant_sizes_gb: {Q4_K_M: 20.50, Q8_0: 34.37}
+    mmproj_gb: 0.84
+    kv_kib_per_token: 20
+    training: {lora_bf16_vram_gb: 74, full_ft_vram_gb: 260, qlora_recommended: false, train_gpu_hours_2k: [8, 24]}
+    target_min_ram_gb: 24
+    runtimes: [llama.cpp, vllm, sglang, mlx]
+    notes: "MoE 35B 总参/3B 激活；Q4 约 20.5GB，24GB 紧配、32GB+ 更稳；MoE 按总参算内存。"
+    sources: ["https://huggingface.co/Qwen/Qwen3.5-35B-A3B"]
+
+  - id: Qwen/Qwen3.8-27B
+    name: Qwen3.8-27B
+    family: Qwen3.8
+    params_b: 27.78
+    active_params_b: 27.78
+    input_modalities: [text, image, video]
+    output_modalities: [text]
+    context_tokens: 262144
+    license_id: apache-2.0
+    release: "2026-08"
+    tasks: [qa, sop, json_extraction, tool_calling, image_qa, video_qa, summarization, classification, reasoning, math, coding, rag]
+    features: [vision, video, tool_calling, thinking, chinese, long_context, json, reasoning_effort]
+    quality_tier: 4.8
+    quant_sizes_gb: {Q4_K_M: 16.5, Q8_0: 29.2}
+    mmproj_gb: 0.86
+    kv_kib_per_token: 64
+    training: {lora_bf16_vram_gb: 56, full_ft_vram_gb: 200, qlora_recommended: false, train_gpu_hours_2k: [10, 30]}
+    target_min_ram_gb: 24
+    runtimes: [llama.cpp, vllm, sglang, mlx]
+    notes: "Qwen3.8 27B；Apache-2.0；支持 reasoning_effort/preserve_thinking；Q4 约 16.5GB。"
+    sources: ["https://huggingface.co/Qwen/Qwen3.8-27B"]
+
+  - id: google/gemma-4-E2B-it
+    name: Gemma 4 E2B
+    family: Gemma 4
+    params_b: 5.12
+    active_params_b: 2.3
+    input_modalities: [text, image, audio]
+    output_modalities: [text]
+    context_tokens: 131072
+    license_id: apache-2.0
+    release: "2026-03"
+    tasks: [qa, sop, json_extraction, image_qa, ocr, audio_qa, summarization, classification, rag]
+    features: [vision, audio, tool_calling, thinking, chinese, long_context, json]
+    quality_tier: 2.6
+    quant_sizes_gb: {Q4_K_M: 3.12, Q8_0: 5.4}
+    mmproj_gb: 0.92
+    kv_kib_per_token: 6
+    training: {lora_bf16_vram_gb: 8, full_ft_vram_gb: 28, qlora_recommended: true, train_gpu_hours_2k: [2, 5]}
+    target_min_ram_gb: 8
+    runtimes: [llama.cpp, ollama, vllm, mlx, litert]
+    notes: "总权重 5.12B（有效 2.3B）；Q4 3.12GB；文本+图像+音频输入；8GB 档偏紧。"
+    sources: ["https://huggingface.co/google/gemma-4-E2B-it"]
+
+  - id: google/gemma-4-E4B-it
+    name: Gemma 4 E4B
+    family: Gemma 4
+    params_b: 8.0
+    active_params_b: 4.5
+    input_modalities: [text, image, audio]
+    output_modalities: [text]
+    context_tokens: 131072
+    license_id: apache-2.0
+    release: "2026-03"
+    tasks: [qa, sop, json_extraction, image_qa, ocr, audio_qa, summarization, classification, rag]
+    features: [vision, audio, tool_calling, thinking, chinese, long_context, json]
+    quality_tier: 3.4
+    quant_sizes_gb: {Q4_K_M: 4.80, Q8_0: 8.4}
+    mmproj_gb: 0.92
+    kv_kib_per_token: 14
+    training: {lora_bf16_vram_gb: 12, full_ft_vram_gb: 40, qlora_recommended: true, train_gpu_hours_2k: [3, 8]}
+    target_min_ram_gb: 8
+    runtimes: [llama.cpp, ollama, vllm, mlx, litert]
+    notes: "总权重约 8B（有效 4.5B）；Q4 4.8GB；支持音频；8GB 档需留余量。"
+    sources: ["https://huggingface.co/google/gemma-4-E4B-it"]
+
+  - id: google/gemma-4-12B-it
+    name: Gemma 4 12B
+    family: Gemma 4
+    params_b: 11.95
+    active_params_b: 11.95
+    input_modalities: [text, image, audio]
+    output_modalities: [text]
+    context_tokens: 262144
+    license_id: apache-2.0
+    release: "2026-03"
+    tasks: [qa, sop, json_extraction, image_qa, ocr, audio_qa, summarization, classification, reasoning, rag]
+    features: [vision, audio, tool_calling, thinking, chinese, long_context, json]
+    quality_tier: 4.0
+    quant_sizes_gb: {Q4_K_M: 7.2, Q8_0: 12.5}
+    mmproj_gb: 0.92
+    kv_kib_per_token: 32
+    training: {lora_bf16_vram_gb: 24, full_ft_vram_gb: 70, qlora_recommended: true, train_gpu_hours_2k: [5, 15]}
+    target_min_ram_gb: 16
+    runtimes: [llama.cpp, ollama, vllm, mlx]
+    notes: "12B 多模态（含音频）；encoder-free；Q4 约 7.2GB。"
+    sources: ["https://huggingface.co/google/gemma-4-12B-it"]
+
+  - id: openbmb/MiniCPM5-15B-A2.5B
+    name: MiniCPM5-15B-A2.5B
+    family: MiniCPM5
+    params_b: 15.0
+    active_params_b: 2.5
+    input_modalities: [text]
+    output_modalities: [text]
+    context_tokens: 524288
+    license_id: apache-2.0
+    release: "2026-11"
+    tasks: [qa, sop, json_extraction, tool_calling, summarization, classification, reasoning, coding, rag]
+    features: [tool_calling, thinking, chinese, long_context, json, coding]
+    quality_tier: 4.2
+    quant_sizes_gb: {Q4_K_M: 8.49, Q8_0: 14.87}
+    mmproj_gb: 0.0
+    kv_kib_per_token: 28
+    training: {lora_bf16_vram_gb: 36, full_ft_vram_gb: 120, qlora_recommended: false, train_gpu_hours_2k: [5, 15]}
+    target_min_ram_gb: 16
+    runtimes: [llama.cpp, ollama, vllm, mlx]
+    notes: "MoE 15B 总参/2.5B 激活；Q4 8.49GB；16GB 档可放，2.5B 激活速度快。"
+    sources: ["https://huggingface.co/openbmb/MiniCPM5-15B-A2.5B"]
+
+  - id: openbmb/MiniCPM5-2B
+    name: MiniCPM5-2B
+    family: MiniCPM5
+    params_b: 2.52
+    active_params_b: 2.52
+    input_modalities: [text]
+    output_modalities: [text]
+    context_tokens: 131072
+    license_id: apache-2.0
+    release: "2026-09"
+    tasks: [qa, sop, json_extraction, tool_calling, summarization, classification, reasoning, coding, rag]
+    features: [tool_calling, thinking, chinese, long_context, json, coding]
+    quality_tier: 2.8
+    quant_sizes_gb: {Q4_K_M: 1.5, Q8_0: 2.6}
+    mmproj_gb: 0.0
+    kv_kib_per_token: 42
+    training: {lora_bf16_vram_gb: 6, full_ft_vram_gb: 22, qlora_recommended: true, train_gpu_hours_2k: [1, 4]}
+    target_min_ram_gb: 6
+    runtimes: [llama.cpp, ollama, vllm, mlx]
+    notes: "2B 级纯文本端侧；适合单任务/低内存；128K 上下文。"
+    sources: ["https://huggingface.co/openbmb/MiniCPM5-2B"]
+
+  - id: deepseek-ai/DeepSeek-R1-Distill-Qwen-1.5B
+    name: DeepSeek-R1-Distill-Qwen-1.5B
+    family: DeepSeek-R1-Distill
+    params_b: 1.78
+    active_params_b: 1.78
+    input_modalities: [text]
+    output_modalities: [text]
+    context_tokens: 131072
+    license_id: mit
+    release: "2025-01"
+    tasks: [qa, reasoning, math, coding, json_extraction]
+    features: [thinking, chinese, reasoning, math, coding]
+    quality_tier: 2.4
+    quant_sizes_gb: {Q4_K_M: 1.1, Q8_0: 1.8}
+    mmproj_gb: 0.0
+    kv_kib_per_token: 28
+    training: {lora_bf16_vram_gb: 4, full_ft_vram_gb: 14, qlora_recommended: true, train_gpu_hours_2k: [0.5, 2]}
+    target_min_ram_gb: 4
+    runtimes: [llama.cpp, ollama, vllm, mlx]
+    notes: "R1 推理蒸馏；输出 CoT 较长，端侧需限制 max_tokens；MIT。"
+    sources: ["https://huggingface.co/deepseek-ai/DeepSeek-R1-Distill-Qwen-1.5B"]
+
+  - id: deepseek-ai/DeepSeek-R1-Distill-Qwen-7B
+    name: DeepSeek-R1-Distill-Qwen-7B
+    family: DeepSeek-R1-Distill
+    params_b: 7.62
+    active_params_b: 7.62
+    input_modalities: [text]
+    output_modalities: [text]
+    context_tokens: 131072
+    license_id: mit
+    release: "2025-01"
+    tasks: [qa, reasoning, math, coding, json_extraction]
+    features: [thinking, chinese, reasoning, math, coding]
+    quality_tier: 3.7
+    quant_sizes_gb: {Q4_K_M: 4.6, Q8_0: 8.0}
+    mmproj_gb: 0.0
+    kv_kib_per_token: 56
+    training: {lora_bf16_vram_gb: 14, full_ft_vram_gb: 56, qlora_recommended: true, train_gpu_hours_2k: [2, 6]}
+    target_min_ram_gb: 8
+    runtimes: [llama.cpp, ollama, vllm, mlx]
+    notes: "R1 推理蒸馏 7B；MIT；传统 Transformer，KV 比 Qwen3.5 大。"
+    sources: ["https://huggingface.co/deepseek-ai/DeepSeek-R1-Distill-Qwen-7B"]
+
+  - id: deepseek-ai/DeepSeek-R1-Distill-Qwen-14B
+    name: DeepSeek-R1-Distill-Qwen-14B
+    family: DeepSeek-R1-Distill
+    params_b: 14.77
+    active_params_b: 14.77
+    input_modalities: [text]
+    output_modalities: [text]
+    context_tokens: 131072
+    license_id: mit
+    release: "2025-01"
+    tasks: [qa, reasoning, math, coding, json_extraction]
+    features: [thinking, chinese, reasoning, math, coding]
+    quality_tier: 4.2
+    quant_sizes_gb: {Q4_K_M: 8.8, Q8_0: 15.5}
+    mmproj_gb: 0.0
+    kv_kib_per_token: 192
+    training: {lora_bf16_vram_gb: 28, full_ft_vram_gb: 100, qlora_recommended: true, train_gpu_hours_2k: [4, 12]}
+    target_min_ram_gb: 16
+    runtimes: [llama.cpp, ollama, vllm, mlx]
+    notes: "R1 推理蒸馏 14B；MIT；KV 较大（192KiB/token），长上下文成本高。"
+    sources: ["https://huggingface.co/deepseek-ai/DeepSeek-R1-Distill-Qwen-14B"]
+
+  - id: deepseek-ai/DeepSeek-OCR-2
+    name: DeepSeek-OCR-2
+    family: DeepSeek-OCR
+    params_b: 3.39
+    active_params_b: 3.39
+    input_modalities: [image]
+    output_modalities: [text]
+    context_tokens: 8192
+    license_id: apache-2.0
+    release: "2026-01"
+    tasks: [ocr, doc_parsing, image_qa, json_extraction]
+    features: [vision, ocr, chinese, english]
+    quality_tier: 3.8
+    quant_sizes_gb: {Q4_K_M: 2.0, Q8_0: 3.6}
+    mmproj_gb: 0.6
+    kv_kib_per_token: 60
+    training: {lora_bf16_vram_gb: 16, full_ft_vram_gb: 28, qlora_recommended: true, train_gpu_hours_2k: [4, 10]}
+    target_min_ram_gb: 8
+    runtimes: [llama.cpp, transformers, vllm]
+    notes: "OCR/文档解析专用；3.39B；最多约 1120 视觉 token；上下文 8K；偏 GPU。"
+    sources: ["https://huggingface.co/deepseek-ai/DeepSeek-OCR-2"]
+
+  - id: LiquidAI/LFM3-Omni-2B
+    name: LFM3-Omni-2B
+    family: LFM3
+    params_b: 2.17
+    active_params_b: 2.17
+    input_modalities: [text, image, audio, video]
+    output_modalities: [text, speech]
+    context_tokens: 128000
+    license_id: lfm-open-1.0
+    release: "2026-10"
+    tasks: [qa, asr, audio_qa, image_qa, video_qa, summarization]
+    features: [vision, audio, video, speech_output, chinese, long_context]
+    quality_tier: 2.8
+    quant_sizes_gb: {Q4_K_M: 1.02, Q8_0: 1.72}
+    mmproj_gb: 0.27
+    kv_kib_per_token: 8
+    training: {lora_bf16_vram_gb: 8, full_ft_vram_gb: 24, qlora_recommended: true, train_gpu_hours_2k: [2, 6]}
+    target_min_ram_gb: 8
+    runtimes: [llama.cpp, onnx, mlx]
+    notes: "2B 级全模态（文/图/视频/音频→文/语音）；LFM Open License，年收入 >=$10M 需授权。"
+    sources: ["https://huggingface.co/LiquidAI/LFM3-Omni-2B"]
+
+  - id: Qwen/Qwen3-ASR-1.7B
+    name: Qwen3-ASR-1.7B
+    family: Qwen3-ASR
+    params_b: 2.35
+    active_params_b: 2.35
+    input_modalities: [audio]
+    output_modalities: [text]
+    context_tokens: 0
+    license_id: apache-2.0
+    release: "2026-01"
+    tasks: [asr]
+    features: [audio, chinese, multilingual, streaming_vllm]
+    quality_tier: 3.2
+    quant_sizes_gb: {Q4_K_M: 1.0, Q8_0: 1.7}
+    mmproj_gb: 0.0
+    kv_kib_per_token: 0
+    training: {lora_bf16_vram_gb: 0, full_ft_vram_gb: 0, qlora_recommended: false, train_gpu_hours_2k: [0, 0], note: "语音模型作为外挂组件，不在此工作流训练"}
+    target_min_ram_gb: 4
+    runtimes: [vllm, transformers]
+    notes: "ASR 组件：30 语言 + 22 中文方言；官方流式仅 vLLM；CPU 可换 SenseVoice/Fun-ASR。"
+    sources: ["https://github.com/QwenLM/Qwen3-ASR"]
+
+  - id: Qwen/Qwen3-TTS-12Hz-0.6B-Base
+    name: Qwen3-TTS-0.6B
+    family: Qwen3-TTS
+    params_b: 0.915
+    active_params_b: 0.915
+    input_modalities: [text]
+    output_modalities: [speech]
+    context_tokens: 0
+    license_id: apache-2.0
+    release: "2026-01"
+    tasks: [tts]
+    features: [speech_output, chinese, multilingual, voice_clone]
+    quality_tier: 3.0
+    quant_sizes_gb: {Q4_K_M: 0.4, Q8_0: 0.8}
+    mmproj_gb: 0.0
+    kv_kib_per_token: 0
+    training: {lora_bf16_vram_gb: 0, full_ft_vram_gb: 0, qlora_recommended: false, train_gpu_hours_2k: [0, 0], note: "TTS 组件，不在此工作流训练"}
+    target_min_ram_gb: 4
+    runtimes: [qwen-tts, vllm]
+    notes: "TTS 组件；Apache-2.0；10 语言；GPU 推荐；CPU 可换 Kokoro/Piper。"
+    sources: ["https://github.com/QwenLM/Qwen3-TTS"]

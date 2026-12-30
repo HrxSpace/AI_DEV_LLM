@@ -1,0 +1,68 @@
+{
+  "generated_at": "2026-12-29T11:30:20+0800",
+  "input": "E:\\AI_WORK\\AI_DEV_LLM\\edge-llm-domain-handbook\\03-示例工程\\samples\\raw_domain.jsonl",
+  "options": {
+    "pii": "redact",
+    "near_dedup": true,
+    "simhash_threshold": 3,
+    "ratios": [
+      0.9,
+      0.05,
+      0.05
+    ],
+    "seed": 42,
+    "min_chars": 1,
+    "max_chars": 200000
+  },
+  "counts": {
+    "raw": 12,
+    "email": 1,
+    "cn_mobile": 1,
+    "invalid_schema": 1,
+    "normalized": 11,
+    "exact_duplicates_removed": 1,
+    "near_duplicates_removed": 1,
+    "kept": 9,
+    "splits": {
+      "train": 3,
+      "val": 3,
+      "test": 3
+    }
+  },
+  "pii_hits": {
+    "email": 1,
+    "cn_mobile": 1
+  },
+  "roles": {
+    "system": 2,
+    "user": 9,
+    "assistant": 9
+  },
+  "groups": {
+    "num": 3,
+    "top": [
+      [
+        "manual",
+        3
+      ],
+      [
+        "ticket",
+        3
+      ],
+      [
+        "sop",
+        3
+      ]
+    ]
+  },
+  "chars": {
+    "total": 1208,
+    "min": 91,
+    "max": 190,
+    "avg": 134.2
+  },
+  "warnings": [
+    "PII 正则为启发式，不能替代法务/合规审查；flag 模式仅统计不脱敏。",
+    "切分优先按 group 分组；group 数量不足时会回退为随机记录切分，可能造成同源泄漏。"
+  ]
+}

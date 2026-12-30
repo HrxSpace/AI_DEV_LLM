@@ -1,0 +1,22 @@
+id: edge-jetson
+name: Jetson Orin 边缘部署（TensorRT/ONNX Runtime）
+kind: manual
+venv: edge-jetson
+depends_on: [core]
+version: "2026-12"
+license: "NVIDIA TensorRT / JetPack 许可；ONNX Runtime MIT"
+python: ">=3.10,<3.13（JetPack 自带 Python）"
+system_packages: []
+pip_groups: []
+external:
+  - name: JetPack / TensorRT
+    url: "https://developer.nvidia.com/embedded/jetpack"
+    dest: "（由 JetPack 刷机/镜像提供）"
+    note: "在 Jetson 板上使用 JetPack 自带 TensorRT；主机端只做模型准备。"
+manual_steps:
+  - "先在 Jetson 板上刷好 JetPack，确认 tensorrt、cuda、torch 版本匹配。"
+  - "LLM 可先用 llama.cpp CUDA 构建；视觉模型再评估 TensorRT/ONNX 导出。"
+size_gb: 3.0
+gpu_required: false
+arch: [aarch64]
+notes: "本包为手工步骤；不在 x86_64 训练机上自动安装 TensorRT。"

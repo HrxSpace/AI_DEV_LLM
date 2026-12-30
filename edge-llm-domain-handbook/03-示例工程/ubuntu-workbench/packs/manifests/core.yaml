@@ -1,0 +1,16 @@
+id: core
+name: 核心运行环境
+kind: pip
+venv: core
+depends_on: []
+version: "2026-12"
+license: "Apache-2.0 / MIT / BSD（各依赖）"
+python: ">=3.10,<3.13"
+system_packages: [git, curl, ca-certificates, build-essential, python3-venv, python3-pip, libssl-dev]
+pip_groups:
+  - packages: ["PyYAML>=6.0", "requests>=2.31", "huggingface_hub>=0.24", "safetensors>=0.4", "tqdm>=4.66"]
+external: []
+manual_steps: []
+size_gb: 0.1
+gpu_required: false
+notes: "所有其他能力包的基础；只安装通用 Python 依赖，不装 CUDA/torch。"
