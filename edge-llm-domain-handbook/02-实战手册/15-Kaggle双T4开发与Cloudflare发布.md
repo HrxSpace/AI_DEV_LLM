@@ -98,7 +98,7 @@ Kaggle Notebook（Ubuntu 24.04.4 LTS，2×T4 16GB）
 
 ### 4.1 本地准备（已完成/建议）
 
-- 本地仓库：`E:\AI_WORK\AI_DEV_LLM`；默认分支 `main`；远端 `origin` 为 `git@github.com:HrxSpace/AI_DEV_LLM.git`；
+- 本地仓库：`E:\AI_WORK\AI_DEV_LLM`；默认分支 `master`；远端 `origin` 为 `git@github.com:HrxSpace/AI_DEV_LLM.git`；
 - 根 `.gitignore` 忽略 `state/`、venv、模型、checkpoint、数据、日志、`cloudflared`、token、Kaggle 产物；
 - `.gitattributes` 统一 shell/Python/Markdown 为 LF，PowerShell 为 CRLF；
 - 提交前检查：
@@ -134,11 +134,11 @@ git clone git@github.com:HrxSpace/AI_DEV_LLM.git /kaggle/working/AI_DEV_LLM
 cd /kaggle/working/AI_DEV_LLM
 git config user.name "your-name"
 git config user.email "your-email@example.com"
-git pull --rebase origin main
+git pull --rebase origin master
 # 修改代码/文档
 git add <files>
 git commit -m "feat: ..."
-git push origin main
+git push origin master
 ```
 
 - 在 Kaggle 上优先做**小改动/验证脚本**；大改动回本地开发；

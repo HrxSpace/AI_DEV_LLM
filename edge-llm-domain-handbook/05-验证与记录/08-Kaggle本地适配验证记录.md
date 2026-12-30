@@ -104,13 +104,13 @@ for f in scripts/*.sh scripts/kaggle/*.sh; do bash -n "$f"; done
 
 ---
 
-## 5. Git / 本地提交
+## 5. Git / 提交与推送
 
-- 本地仓库：`E:\AI_WORK\AI_DEV_LLM`；分支 `main`；远端 `origin` = `git@github.com:HrxSpace/AI_DEV_LLM.git`；
+- 本地仓库：`E:\AI_WORK\AI_DEV_LLM`；分支 `master`；远端 `origin` = `git@github.com:HrxSpace/AI_DEV_LLM.git`；
 - 根 `.gitignore` 忽略 state/venv/模型/数据/checkpoint/日志/cloudflared/token/Kaggle 产物；
 - 根 `.gitattributes` 统一 LF/CRLF；
 - 提交内容：手册、启动工程、Kaggle/Cloudflare 脚本、T4 profile、文档、测试；
-- **未 push**（按用户要求先提交到本地；push 需 GitHub 认证）。
+- **已 push** 到 `origin/master`（commit `2910e31`，2026-12-30；`git status` 显示 `master...origin/master`）。
 
 ---
 
