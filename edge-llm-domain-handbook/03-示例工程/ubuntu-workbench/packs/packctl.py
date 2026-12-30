@@ -304,7 +304,10 @@ def _install_pack(m: Dict[str, Any], args: argparse.Namespace, env: Dict[str, An
     # 2) venv + pip
     if vp and (m.get("pip_groups") or m.get("kind") == "pip"):
         vargs = m.get("venv_args") or []
-        if not vp.exists():
+        if not vp.exists() or not venv_has_python(vp):
+            if vp.exists():
+                print(f"venv 目录不完整（解释器缺失），删除后重建：{vp}", file=sys.stderr)
+                shutil.rmtree(vp, ignore_errors=True)
             _create_venv(vp, vargs)
         pip_probe = subprocess.run([str(vp / "bin" / "python"), "-m", "pip", "--version"], capture_output=True, text=True)
         if pip_probe.returncode != 0:
