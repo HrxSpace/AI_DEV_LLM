@@ -343,7 +343,7 @@ TUNNEL_MODE=named bash scripts/kaggle/bootstrap.sh \
 | TrainBench 报 `ms-swift 4.6.2 is too old (5.0+ required)` | 旧清单从 PyPI 装了 ms-swift 4.6.2 | 更新到 `train-kaggle` 清单 `2026-12-r2`（git `dev-swift-v5`）；`git pull` 后重跑 bootstrap，packctl 会清理旧 venv 并重装 |
 | `Provided Tunnel token is not valid` | `CF_TUNNEL_TOKEN` 被填成了整条 `cloudflared.exe service install ...` 命令，或含空格/换行 | Secret 里只保留 `eyJ...` 开头的 token 本身；不要包含命令前缀；脚本现在会做格式校验 |
 | marker 显示已安装，但启动时找不到 venv | Kaggle 会话重置后 venv 丢失、marker 残留 | 新版 `packctl` 会检测 venv 缺失并自动重装；`git pull` 后重跑 bootstrap |
-| 页面 200 但空白，控制台报 `debug/src/browser.js does not provide an export named 'default'` | Vite 未预打包 CJS 的 `debug` | 运行 `bash scripts/kaggle/patch_trainbench_vite.sh`，重启 TrainBench；新版 bootstrap 会自动打补丁 |
+| 页面 200 但空白，控制台报 `debug/src/browser.js` 或 `extend/index.js` 没有 default export | Vite 未预打包 CJS 的 `debug` / `extend`（react-markdown 依赖链） | 运行 `bash scripts/kaggle/patch_trainbench_vite.sh`，重启 TrainBench；新版 bootstrap 会自动打补丁 |
 | TrainBench 启动失败 | 没有 ms-swift / Node / 端口 | 看 `state/logs/trainbench.log`；确认 `train-kaggle`、`node --version`、端口 |
 | 页面 502/超时 | Kaggle 会话停止/隧道断开 | 重启服务与隧道；Kaggle 不是常驻服务器 |
 | Vite/TrainBench 返回 403 Host 不允许 | `TRAINBENCH_ALLOWED_HOSTS` 写成了 `*` 或未包含隧道域名 | Quick 用 `TRAINBENCH_ALLOWED_HOSTS=true`（临时）；Named 设置 `WORKBENCH_HOST=<域名>`；重启 TrainBench |

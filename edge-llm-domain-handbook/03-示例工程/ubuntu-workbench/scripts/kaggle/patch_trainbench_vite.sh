@@ -17,7 +17,25 @@ for f in \
   "$TRAINBENCH_SRC/webui/vite.config.ts"; do
   [ -f "$f" ] || continue
   if grep -q "optimizeDeps" "$f"; then
-    info "已有 optimizeDeps：$f"
+    info "已有 optimizeDeps，检查是否需要补 extend：$f"
+    python3 - "$f" <<'PY'
+import sys
+from pathlib import Path
+p = Path(sys.argv[1])
+s = p.read_text(encoding='utf-8')
+if "'extend'" not in s and '"extend"' not in s:
+    if "include: ['debug']" in s:
+        s = s.replace("include: ['debug']", "include: ['debug', 'extend']", 1)
+    elif 'include: ["debug"]' in s:
+        s = s.replace('include: ["debug"]', 'include: ["debug", "extend"]', 1)
+    else:
+        print("已有 optimizeDeps 但未找到 debug include，请手工确认：", p)
+        raise SystemExit(0)
+    p.write_text(s, encoding='utf-8')
+    print("patched extend:", p)
+else:
+    print("extend already included:", p)
+PY
     patched=1
     continue
   fi
@@ -29,7 +47,7 @@ s = p.read_text(encoding='utf-8')
 needle = "export default defineConfig({"
 if needle not in s:
     raise SystemExit(f"未找到 defineConfig 锚点：{p}")
-s = s.replace(needle, needle + "\n  optimizeDeps: { include: ['debug'] },", 1)
+s = s.replace(needle, needle + "\n  optimizeDeps: { include: ['debug', 'extend'] },", 1)
 p.write_text(s, encoding='utf-8')
 print("patched:", p)
 PY
