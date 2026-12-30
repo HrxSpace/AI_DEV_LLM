@@ -154,6 +154,13 @@ def venv_path(m: Dict[str, Any]) -> Optional[Path]:
     return VENV_DIR / v if v else None
 
 
+def venv_has_python(vp: Optional[Path]) -> bool:
+    """venv 目录存在不代表可用；必须确认解释器可执行。"""
+    if not vp:
+        return False
+    return (vp / "bin" / "python").exists() or (vp / "Scripts" / "python.exe").exists()
+
+
 def _pack_commands(m: Dict[str, Any]) -> List[str]:
     cmds: List[str] = []
     apt = m.get("system_packages") or []
@@ -180,7 +187,7 @@ def _plan_pack(m: Dict[str, Any], env: Dict[str, Any]) -> Dict[str, Any]:
     vp = venv_path(m)
     return {
         "id": pid, "name": m.get("name"), "version": m.get("version"), "kind": m.get("kind"),
-        "venv": str(vp) if vp else None, "venv_exists": bool(vp and vp.exists()),
+        "venv": str(vp) if vp else None, "venv_exists": venv_has_python(vp),
         "venv_args": m.get("venv_args") or [],
         "installed": bool(marker and not marker.get("corrupt")), "marker": marker,
         "depends_on": m.get("depends_on") or [], "system_packages": m.get("system_packages") or [],
@@ -353,7 +360,7 @@ def cmd_install(args: argparse.Namespace) -> int:
     for pid in order:
         mk = read_marker(pid)
         vp = venv_path(manifests[pid])
-        venv_missing = bool(vp and not vp.exists())
+        venv_missing = bool(vp and not venv_has_python(vp))
         if mk and not args.reinstall:
             if mk.get("version") == manifests[pid].get("version") and not venv_missing:
                 print(f"\n===== 跳过已安装 {pid}（版本一致；如需重装加 --reinstall）=====")

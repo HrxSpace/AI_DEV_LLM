@@ -82,6 +82,7 @@ cloudflared 未安装；/kaggle/temp 不存在
 - **Quick Tunnel 访问返回 403**：TrainBench 的 `TRAINBENCH_ALLOWED_HOSTS` 不是 Vite 通配符，而是“客户端 IP 或 Host 名列表”；写成 `*` 不会匹配任何 Host。已改为 Quick Tunnel 使用 `TRAINBENCH_ALLOWED_HOSTS=true`（临时允许任意 Host），Named Tunnel 使用 `WORKBENCH_HOST` 精确域名；需要重启 TrainBench 生效。
 - **页面 200 但空白**：浏览器控制台/动态 import 报 `The requested module '/node_modules/debug/src/browser.js' does not provide an export named 'default'`；根因是 `react-markdown -> micromark` 引入 CJS 的 `debug`，Vite 未预打包。已增加 `patch_trainbench_vite.sh`，把 `debug` 加入 `optimizeDeps.include`；bootstrap 会自动应用，重启 TrainBench 生效。
 - **会话重置后 marker 残留、venv 丢失**：`packctl` 原逻辑只看 marker 版本，会跳过安装；已改为同时检查 venv 是否存在，缺失时自动重装。
+- **venv 目录还在但 `bin/python` 丢失**：`packctl` 进一步改为检查 venv 解释器是否可执行；目录存在但解释器缺失时会删除并重建。
 - **`CF_TUNNEL_TOKEN` 无效**：用户把 Cloudflare 页面复制的整条 `cloudflared.exe service install ...` 命令贴进了 Secret；Secret 应只保留 `eyJ...` 开头的 token 本身。`start_cloudflared.sh` 已增加格式校验（`eyJ` 前缀、无空格/换行）。
 - 用户遇到的 `bash: .../bootstrap.sh --dry-run --tunnel none: No such file or directory` 是 shell 引号问题：`bash "脚本路径 --参数"` 会把参数当文件名；应写成 `bash "脚本路径" --dry-run --tunnel none`，或用 `%%bash` + `cd` 后执行 `bash scripts/kaggle/bootstrap.sh --dry-run --tunnel none`。
 
