@@ -26,6 +26,7 @@ s = p.read_text(encoding='utf-8')
 need = [
     "debug",
     "extend",
+    "react-dom/client",
     "use-sync-external-store/shim/with-selector",
     "react-router-dom",
     "react-markdown",
