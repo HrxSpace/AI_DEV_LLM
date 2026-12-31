@@ -110,7 +110,7 @@ ubuntu-workbench/
 - `train-kaggle` 清单 `2026-12-r4` 固定 twinkle/ms-swift 提交与 `qwen_vl_utils==0.0.14`、`deepspeed==0.20.4`、`torchao==0.18.0`，覆盖 Kaggle 系统预装的 torchao 0.10.0（PEFT 0.21.2 要求）；TrainBench 的「精度」字段要填 `float16`，留空会用 ms-swift 默认的 `bfloat16`；
 - `bootstrap.sh` 固定 TrainBench `@modelscope/trainbench@0.0.1-dev1` 与 `cloudflared 2026.12.2`；Named Tunnel 启动后自动运行 `check_access.sh` 检查公网 Host 是否受 Cloudflare Access 保护；
 - 会话结束前运行 `bash scripts/kaggle/export_artifacts.sh`，把 `state/trainbench/train`、`state/logs`、`state/packs` 打包到 `$EDGE_HOME/exports/*.tar.gz`（不含 venv），再上传 Kaggle Dataset / HF Hub；
-- `bootstrap.sh` 会运行 `scripts/kaggle/patch_train_kaggle_runtime.sh`：确保 torchao 生效；给 twinkle 的 `set_grad_scaler` 加 `None` 兜底；并在 FP16 + accelerate/DDP 时保留 PEFT 默认的 FP32 LoRA 参数（避免 `Attempting to unscale FP16 gradients`）；
+- `bootstrap.sh` 会运行 `scripts/kaggle/patch_train_kaggle_runtime.sh`：确保 torchao 生效；给 twinkle 的 `set_grad_scaler` 加 `None` 兜底；在 FP16 + accelerate/DDP 时保留 PEFT 默认的 FP32 LoRA 参数；并禁用 accelerate `AcceleratedOptimizer` 内层 scaler（避免双 GradScaler 的 `Attempted step but _scale is None`）；
 - 2×T4 是两张 16GB，无 NVLink；4B FP16 LoRA 可单卡，9B 需双卡 DeepSpeed/FSDP（Qwen3.5 不建议 QLoRA）；
 - Kaggle 是临时 Notebook，不是 24/7 服务器；使用 `scripts/kaggle/` 的 `check_kaggle.sh`、`bootstrap.sh`、`start_all.sh`、`stop_all.sh`；
 - Cloudflare 用 Tunnel（不是 Pages）：Quick Tunnel 临时、URL 会变；Named Tunnel + 自定义域名 + Access 才适合长期/安全访问；TrainBench 必须加 Access；
@@ -268,7 +268,7 @@ curl -s -X POST http://127.0.0.1:8765/api/recommend \
 ### 尚未验证（必须明确）
 
 - **本机 GPU 训练**：`train-cuda` 的 CUDA wheel、ms-swift 5 安装、Qwen3.5-4B LoRA 实跑，未在 GPU 机器执行；
-- **Kaggle 2×T4**：`check_kaggle.sh`、core/advisor/train-kaggle 安装、Advisor 8765 与 TrainBench 3000 启动已由用户跑通（twinkle `b7262bb` / ms-swift `e3d7b81`）；TrainBench 页面与 Named Tunnel `workbench.wnf.asia` 已跑通；bootstrap r4 已固定版本并安装 torchao 0.18.0；`hf://Qwen/Qwen3.5-2B-Base` 已从 HF 成功下载；当前已加 GradScaler + FP16 LoRA dtype 补丁，待重跑确认完整训练；4B FP16+SDPA 训练、双卡 9B、GGUF 导出未验证；
+- **Kaggle 2×T4**：`check_kaggle.sh`、core/advisor/train-kaggle 安装、Advisor 8765 与 TrainBench 3000 启动已由用户跑通（twinkle `b7262bb` / ms-swift `e3d7b81`）；TrainBench 页面与 Named Tunnel `workbench.wnf.asia` 已跑通；bootstrap r4 已固定版本并安装 torchao 0.18.0；`hf://Qwen/Qwen3.5-2B-Base` 已从 HF 成功下载；训练已进入 step 1/5/10，当前已加 GradScaler + FP16 LoRA dtype + 禁用 accelerate 内层 scaler 补丁，待重跑确认完整训练；4B FP16+SDPA 训练、双卡 9B、GGUF 导出未验证；
 - **Cloudflare Tunnel/Access**：Named Tunnel 已在 Kaggle 出站网络验证；⚠️ Access 未配置，`check_access.sh` 对 `workbench.wnf.asia` 返回 HTTP 200，当前公网可直接访问 TrainBench，应优先配置 Access；Quick Tunnel 端到端未确认；
 - **TrainBench**：Kaggle 上 Node/TrainBench 安装、启动与页面已跑通；训练任务待跑通，导出/部署页面尚未验证；
 - **systemd 单元**：未在真实登录会话中 `enable --start`；

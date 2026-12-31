@@ -6,6 +6,10 @@
 #    twinkle 的 set_grad_scaler 直接 self.grad_scaler_config.copy() 会对 None 抛错。
 # 3) 修复 twinkle 在 FP16 + accelerate/DDP 下把 LoRA 参数也转成 FP16 的问题：
 #    GradScaler 只能反缩放 FP32 梯度；保留 PEFT 默认的 FP32 LoRA 参数即可。
+# 4) 修复 twinkle 与 accelerate 的 GradScaler 叠加：
+#    twinkle 自己 scale(loss)/unscale_/step/update，但 optimizer 被 accelerate 的
+#    AcceleratedOptimizer 包了一层，其内部还有自己的 scaler（从未 scale 过），
+#    会在 scaler.step(optimizer) 时报 “Attempted step but _scale is None”。
 # 用法：bash scripts/kaggle/patch_train_kaggle_runtime.sh
 set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -103,6 +107,31 @@ elif old in s:
     print(f"patched twinkle FP16 LoRA dtype: {p}")
 else:
     print("未找到 _ensure_lora_dtype 调用行；上游可能已修复，跳过。")
+PY
+
+# 4) twinkle：FP16 + accelerate 时禁用 AcceleratedOptimizer 内层 scaler，
+#    让外层 twinkle GradScaler 独占 scale/unscale/step/update。
+python3 - "$TWINKLE_PY" <<'PY'
+import sys
+from pathlib import Path
+
+p = Path(sys.argv[1])
+s = p.read_text(encoding="utf-8")
+old = "                scaler.step(optimizer, **kwargs)\n"
+new = (
+    "                # FP16 + accelerate: disable accelerate's inner scaler; twinkle's scaler owns loss scaling.\n"
+    "                if hasattr(optimizer, 'scaler') and optimizer.scaler is not None:\n"
+    "                    optimizer.scaler = None\n"
+    "                scaler.step(optimizer, **kwargs)\n"
+)
+if new in s:
+    print("twinkle accelerate 内层 scaler 补丁已存在。")
+elif old in s:
+    s = s.replace(old, new, 1)
+    p.write_text(s, encoding="utf-8")
+    print(f"patched twinkle accelerate inner scaler: {p}")
+else:
+    print("未找到 scaler.step(optimizer, **kwargs) 调用行；上游可能已修复，跳过。")
 PY
 "$PY" -m py_compile "$TWINKLE_PY"
 ok "train-kaggle 运行时补丁完成。"
