@@ -279,15 +279,17 @@ swift sft \
 
 训练日志出现 `[TrainBench] 训练完成` 只说明训练循环跑完；还要确认 adapter 产物可加载、确实学到目标行为，并且没有把通用能力训坏。
 
-1. **确认产物**（最新任务输出目录）：
+1. **确认产物**（定位 `adapter_config.json`）：
 
 ```bash
-OUT=$(ls -dt /kaggle/working/edge-workbench/state/trainbench/train/*/output | head -1)
-echo "$OUT"
-ls -lh "$OUT" | grep -E 'adapter|args|config|trainer' || true
+ADAPTER_CONFIG=$(find /kaggle/working/edge-workbench/state/trainbench/train -name adapter_config.json -printf '%T@ %p\n' | sort -n | tail -1 | cut -d' ' -f2-)
+echo "ADAPTER_CONFIG=$ADAPTER_CONFIG"
+ADAPTER_DIR=$(dirname "$ADAPTER_CONFIG")
+echo "ADAPTER_DIR=$ADAPTER_DIR"
+ls -lh "$ADAPTER_DIR" | grep -E 'adapter|args|config|trainer' || true
 ```
 
-应看到 `adapter_config.json`、`adapter_model.safetensors`（或 `adapter_model.bin`）；如果最终 `output/` 只有 `checkpoint-*`，就用最新的 `checkpoint-*` 作为 `$OUT`。`adapter_config.json` 里应有 `r=8`、`lora_alpha=32`、`target_modules`、`base_model_name_or_path`。
+应看到 `adapter_config.json`、`adapter_model.safetensors`（或 `adapter_model.bin`）。**注意**：ms-swift v5 默认 `add_version: true`，最终 adapter 通常在 `output/v0-.../`（或 `output/checkpoint-*`）子目录里，而不是 `output/` 顶层；`--adapters` 必须指向包含 `adapter_config.json` 的目录。`adapter_config.json` 里应有 `r=8`、`lora_alpha=32`、`target_modules`、`base_model_name_or_path`。
 
 2. **准备验证 prompt**（同时测身份和通用能力）：
 
@@ -307,11 +309,12 @@ JSONL
 3. **LoRA 推理**（用 transformers 后端，避免 T4 上 vLLM 对 Qwen3.5 支持不确定）：
 
 ```bash
-OUT=$(ls -dt /kaggle/working/edge-workbench/state/trainbench/train/*/output | head -1)
+ADAPTER_CONFIG=$(find /kaggle/working/edge-workbench/state/trainbench/train -name adapter_config.json -printf '%T@ %p\n' | sort -n | tail -1 | cut -d' ' -f2-)
+ADAPTER_DIR=$(dirname "$ADAPTER_CONFIG")
 PY=/kaggle/working/edge-workbench/state/venvs/train-kaggle/bin/python
 $PY -m swift.dev.cli.infer \
   --model hf://Qwen/Qwen3.5-2B-Base \
-  --adapters "$OUT" \
+  --adapters "$ADAPTER_DIR" \
   --torch_dtype float16 --attn_impl sdpa \
   --sampler transformers --enable_thinking false \
   --dataset /kaggle/working/eval_prompts.jsonl \
@@ -367,6 +370,21 @@ PY
 - 训练速度：本次 162 步约 2 分 17 秒，`train_speed≈1.2 steps/sec`、`mean_step_time≈832ms`（2×T4、FP16、LoRA、max_length 2048）。
 
 可选：用 `swift export --merge_lora true` 或 TrainBench「模型导出」把 adapter 合并成独立模型；合并后应能同样回答身份问题。T4 上 TrainBench 部署页的 vLLM/SGLang 对 Qwen3.5 的支持不确定，先用上面的 transformers `infer` 验证最稳。
+
+```bash
+ADAPTER_CONFIG=$(find /kaggle/working/edge-workbench/state/trainbench/train -name adapter_config.json -printf '%T@ %p\n' | sort -n | tail -1 | cut -d' ' -f2-)
+ADAPTER_DIR=$(dirname "$ADAPTER_CONFIG")
+PY=/kaggle/working/edge-workbench/state/venvs/train-kaggle/bin/python
+
+$PY -m swift.dev.cli.export \
+  --model hf://Qwen/Qwen3.5-2B-Base \
+  --adapters "$ADAPTER_DIR" \
+  --merge_lora true \
+  --torch_dtype float16 \
+  --output_dir /kaggle/working/output/qwen35-2b-yaxon-merged
+```
+
+合并后把 `--model` 换成 `/kaggle/working/output/qwen35-2b-yaxon-merged`（不再需要 `--adapters`），再跑一次身份 prompt 验证。
 
 ### 5.6 停止与重启
 
