@@ -62,6 +62,7 @@ if [ "$DRY_RUN" -eq 1 ]; then
   echo "+ NPM_CONFIG_UPDATE_NOTIFIER=false npm install -g --prefix $TRAINBENCH_NPM_PREFIX --no-fund --no-audit $TRAINBENCH_NPM_SPEC"
   [ "$TUNNEL_MODE" = "none" ] || echo "+ bash $SCRIPT_DIR/install_cloudflared.sh"
   echo "+ bash $SCRIPT_DIR/start_all.sh --tunnel $TUNNEL_MODE --workbench-host $WORKBENCH_HOST"
+  if [ "$TUNNEL_MODE" = "named" ]; then echo "+ bash $SCRIPT_DIR/healthcheck.sh"; else echo "+ bash $SCRIPT_DIR/healthcheck.sh --skip-tunnel"; fi
   exit 0
 fi
 
@@ -141,6 +142,11 @@ fi
 
 section "5. 启动服务"
 bash "$SCRIPT_DIR/start_all.sh" --tunnel "$TUNNEL_MODE" --workbench-host "$WORKBENCH_HOST"
+if [ "$TUNNEL_MODE" = "named" ]; then
+  WORKBENCH_HOST="$WORKBENCH_HOST" bash "$SCRIPT_DIR/healthcheck.sh" || true
+else
+  bash "$SCRIPT_DIR/healthcheck.sh" --skip-tunnel || true
+fi
 
 section "完成"
 echo "Advisor: http://127.0.0.1:${ADVISOR_PORT:-8765}"

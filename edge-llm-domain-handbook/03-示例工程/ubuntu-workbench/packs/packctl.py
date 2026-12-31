@@ -274,6 +274,11 @@ def _run(cmd: List[str], env: Optional[Dict[str, str]] = None) -> None:
         raise PackError(f"命令失败（exit {r.returncode}）：{' '.join(cmd)}")
 
 
+def manual_pending_for(m: Dict[str, Any]) -> bool:
+    """纯提示型说明（manual_steps_blocking=false）不计为待办。"""
+    return bool((m.get("manual_steps") or m.get("external")) and m.get("manual_steps_blocking", True))
+
+
 def _ensurepip_available() -> bool:
     """当前 Python 是否带 ensurepip（Kaggle 镜像通常没有）。"""
     probe = subprocess.run([sys.executable, "-c", "import ensurepip"], capture_output=True, text=True)
@@ -361,7 +366,7 @@ def _install_pack(m: Dict[str, Any], args: argparse.Namespace, env: Dict[str, An
     marker = {
         "id": pid, "version": m.get("version"), "name": m.get("name"),
         "installed_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "venv": str(vp) if vp else None,
-        "manual_pending": bool((m.get("manual_steps") or m.get("external")) and m.get("manual_steps_blocking", True)),
+        "manual_pending": manual_pending_for(m),
         "manual_steps_blocking": bool(m.get("manual_steps_blocking", True)),
         "manual_steps": m.get("manual_steps") or [], "external": m.get("external") or [],
         "skipped_apt": bool(args.skip_apt), "skipped_pip": bool(args.skip_pip),

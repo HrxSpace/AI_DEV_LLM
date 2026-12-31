@@ -18,7 +18,9 @@ ubuntu-workbench/
 │  └─ tests/                    # 单元测试
 ├─ packs/                       # 依赖“能力包”
 │  ├─ packctl.py                # list / plan / status / install / uninstall；默认 dry-run
+│  ├─ tests/                    # packctl 单测
 │  └─ manifests/                # core、advisor、train-cuda、train-client、infer-*、eval、export-gguf、edge-*
+├─ data/identity_eval.jsonl     # 身份/OOD/领域 A/B 评测集
 ├─ scripts/                     # Ubuntu 操作脚本
 │  ├─ check_ubuntu.sh           # 只读环境体检
 │  ├─ install_prereqs.sh        # 基础 apt 依赖（可选 Docker）
@@ -27,7 +29,7 @@ ubuntu-workbench/
 │  ├─ start_trainbench.sh       # 启动 TrainBench（自动选 train-cuda/train-client venv）
 │  ├─ smoke_test.sh             # 冒烟测试（Advisor + packctl + 可选 TrainBench）
 │  ├─ install_systemd.sh        # 安装/启用 systemd --user 单元
-│  ├─ kaggle/                   # Kaggle 2×T4 + Cloudflare：bootstrap/start_all/check_access/export_artifacts 等
+│  ├─ kaggle/                   # Kaggle 2×T4 + Cloudflare：bootstrap/healthcheck/verify_adapter/check_access/export_artifacts 等
 │  └─ systemd/                  # edge-advisor.service、edge-trainbench.service
 ├─ docker/                      # 可选：Advisor 容器 + TrainBench GPU 说明
 ├─ examples/                    # requirement JSON 示例（工业售后/OCR/语音）
@@ -115,6 +117,24 @@ ubuntu-workbench/
 - Kaggle 是临时 Notebook，不是 24/7 服务器；使用 `scripts/kaggle/` 的 `check_kaggle.sh`、`bootstrap.sh`、`start_all.sh`、`stop_all.sh`；
 - Cloudflare 用 Tunnel（不是 Pages）：Quick Tunnel 临时、URL 会变；Named Tunnel + 自定义域名 + Access 才适合长期/安全访问；TrainBench 必须加 Access；
 - 完整步骤见 [`02-实战手册/15-Kaggle双T4开发与Cloudflare发布.md`](../../02-实战手册/15-Kaggle双T4开发与Cloudflare发布.md)。
+
+### 2.5 一键验证与健康检查
+
+```bash
+# 1) 可选：准备领域 held-out gold（curated gold + prepared/test，可加 --include-val）
+python3 scripts/kaggle/prepare_domain_eval.py --out-dir "$STATE_DIR/datasets/domain"
+
+# 2) A/B 验证：自动定位 adapter，跑基座/LoRA 的 transformers infer，生成身份+领域报告
+bash scripts/kaggle/verify_adapter.sh
+
+# 3) 服务/补丁/Access/adapter 健康检查
+bash scripts/kaggle/healthcheck.sh --skip-tunnel
+```
+
+- `verify_adapter.sh` 默认找最新 `adapter_config.json`，支持 `--adapter`、`--skip-base`、`--strict`、`--dry-run`；输出在 `$STATE_DIR/verify/<时间戳>/`。
+- 身份评测集：`data/identity_eval.jsonl`（identity / ood / domain 三类）；领域评测：`eval_domain.py`（复用 `eval_openai.py` 的 must_include/keywords/JSON 指标）。
+- `export_artifacts.sh` 现在会生成 `provenance.json`（git、manifest、包版本、adapter sha256、训练参数白名单）并打进导出包。
+- `.github/workflows/ci.yml` 运行 QA、工程/Advisor/packctl 单测、脚本语法和 pack plan。
 
 ---
 
@@ -264,13 +284,15 @@ curl -s -X POST http://127.0.0.1:8765/api/recommend \
 - Ubuntu 24.04（WSL2，无 GPU）`scripts/check_ubuntu.sh` 通过（仅 GPU/Node/Docker 警告）；
 - Shell 脚本 `bash -n` 语法检查通过；
 - Advisor FastAPI 在 Windows TestClient 与 WSL Ubuntu 的 `/health`、`/api/recommend` 均已验证；WSL `smoke_test.sh` 通过 5 项、失败 0（TrainBench 未运行仅警告）。
+- `03-示例工程` 测试 21 项（Windows 下运行时补丁测试跳过 1 项，Linux/CI 全跑）；packctl 5 项；CI workflow 已添加；
+- `eval_identity.py` / `eval_domain.py` / `prepare_domain_eval.py` / `healthcheck.sh` 已用 mock 数据/假 venv/本地 HTTP stub 验证；`verify_adapter.sh --dry-run` 通过。
 
 ### 尚未验证（必须明确）
 
 - **本机 GPU 训练**：`train-cuda` 的 CUDA wheel、ms-swift 5 安装、Qwen3.5-4B LoRA 实跑，未在 GPU 机器执行；
 - **Kaggle 2×T4**：`check_kaggle.sh`、core/advisor/train-kaggle 安装、Advisor 8765 与 TrainBench 3000 启动已由用户跑通（twinkle `b7262bb` / ms-swift `e3d7b81`）；TrainBench 页面与 Named Tunnel `workbench.wnf.asia` 已跑通；bootstrap r4 已固定版本并安装 torchao 0.18.0；`hf://Qwen/Qwen3.5-2B-Base` 已从 HF 成功下载；Qwen3.5-2B-Base FP16 LoRA 训练已跑通（162 步，final loss≈0.82–0.90，约 2 分 17 秒，1.2 steps/s）；A/B 验证通过（身份 yaxon/HRX 学会、空压机问答保持连贯；1 条 OOD“一句话介绍自己”仍答 Hugging Face）；4B FP16+SDPA 训练、双卡 9B、GGUF 导出未验证；
 - **Cloudflare Tunnel/Access**：Named Tunnel 已在 Kaggle 出站网络验证；⚠️ Access 未配置，`check_access.sh` 对 `workbench.wnf.asia` 返回 HTTP 200，当前公网可直接访问 TrainBench，应优先配置 Access；Quick Tunnel 端到端未确认；
-- **TrainBench**：Kaggle 上 Node/TrainBench 安装、启动与页面已跑通；训练任务待跑通，导出/部署页面尚未验证；
+- **TrainBench**：Kaggle 上 Node/TrainBench 安装、启动、页面与训练任务已跑通；导出/部署页面尚未验证；
 - **systemd 单元**：未在真实登录会话中 `enable --start`；
 - **Docker 构建**：Advisor Dockerfile/Compose 未实际构建；TrainBench GPU Docker 方案仅为文档；
 - **边缘包**：RKLLM/Jetson/LiteRT 仅登记，未安装/未转换/未真机验证；

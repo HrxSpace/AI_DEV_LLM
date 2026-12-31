@@ -194,6 +194,7 @@ bash scripts/kaggle/bootstrap.sh --tunnel none
 - 如无 Node，下载 Node 22 用户级 tarball 到 `$EDGE_HOME/node`；
 - `npm install -g --prefix $EDGE_HOME/npm @modelscope/trainbench@0.0.1-dev1`（版本固定；关闭 update-notifier/fund/audit，减少日志噪音）；
 - `cloudflared` 固定版本 `2026.12.2`；Named Tunnel 启动后等待 `Registered tunnel connection`，并运行 `check_access.sh` 检查公网 Host 是否受 Cloudflare Access 保护；
+- 启动后运行 `healthcheck.sh`：检查 Advisor/TrainBench、cloudflared、Access、torchao、twinkle 三个补丁和最新 adapter，并打印 PASS/WARN/FAIL 汇总；bootstrap 末尾自动执行（`|| true` 不阻塞启动，单独运行可拿到退出码）；
 - 启动 Advisor（127.0.0.1:8765）和 TrainBench（127.0.0.1:3000）；
 - 日志在 `$EDGE_HOME/state/logs`，PID 在 `$EDGE_HOME/state/pids`。
 
@@ -279,6 +280,8 @@ swift sft \
 
 训练日志出现 `[TrainBench] 训练完成` 只说明训练循环跑完；还要确认 adapter 产物可加载、确实学到目标行为，并且没有把通用能力训坏。
 
+> 已封装：`bash scripts/kaggle/verify_adapter.sh [--adapter DIR]` 会自动完成下面第 1–5 步（定位 `adapter_config.json`、生成 prompt、跑基座/LoRA、输出身份+领域报告）；`prepare_domain_eval.py` 可把 `samples/prepared/test` 与 curated gold 合并成领域 gold。下面手工命令保留用于排查。
+
 1. **确认产物**（定位 `adapter_config.json`）：
 
 ```bash
@@ -361,6 +364,18 @@ for b, l in zip(base, lora):
     print('-' * 70)
 PY
 ```
+
+6. **一键版**：
+
+```bash
+# 可选：生成领域 held-out gold（curated gold + test，可加 --include-val）
+python3 scripts/kaggle/prepare_domain_eval.py --out-dir "$STATE_DIR/datasets/domain"
+
+# 自动 A/B 验证（--strict 可选）
+bash scripts/kaggle/verify_adapter.sh --adapter "$ADAPTER_DIR"
+```
+
+`verify_adapter.sh` 会把推理日志、基座/LoRA 输出、`identity_report.md/json`、`domain_report.md/json` 写到 `$STATE_DIR/verify/<时间戳>/`；默认使用最新 adapter 与 `data/identity_eval.jsonl`，领域 gold 优先用 `$STATE_DIR/datasets/domain/domain_gold.jsonl`，否则用 curated `samples/gold_domain.jsonl`。
 
 **判定标准**：
 

@@ -26,12 +26,13 @@ python -m unittest discover -s tests
 python -m unittest discover -s ubuntu-workbench\advisor\tests
 ```
 
-预期：原 18 项测试通过；Advisor 22 项测试通过。
+预期：`03-示例工程` 21 项测试通过（Windows 下运行时补丁测试跳过 1 项，Linux/CI 全跑）；Advisor 22 项通过；packctl 5 项通过。
 
 ```bash
 cd edge-llm-domain-handbook/03-示例工程/ubuntu-workbench
 bash scripts/check_ubuntu.sh
 python3 packs/packctl.py plan --packs core,advisor,train-kaggle
+python3 -m unittest discover -s packs/tests
 ```
 
 ## 远端
@@ -40,4 +41,4 @@ python3 packs/packctl.py plan --packs core,advisor,train-kaggle
 git@github.com:HrxSpace/AI_DEV_LLM.git
 ```
 
-> 本仓库不包含模型权重、训练数据、checkpoint、venv、Cloudflare 凭据或 GitHub token。Kaggle 上的实际 GPU 训练结果尚未验证；本地验证边界见 `05-验证与记录/`。
+> 本仓库不包含模型权重、训练数据、checkpoint、venv、Cloudflare 凭据或 GitHub token。Kaggle 2×T4 上已完成 Qwen3.5-2B-Base FP16 LoRA 训练（162 步）与 A/B 验证；4B/9B、领域 held-out 评测、GGUF 导出与 Cloudflare Access 仍待验证。详细记录见 `edge-llm-domain-handbook/05-验证与记录/08-Kaggle本地适配验证记录.md` 与 `09-Qwen3.5-2B-LoRA-self-cognition实验记录.md`。

@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install PyYAML fastapi httpx
+
+      - name: QA check
+        run: python edge-llm-domain-handbook/05-验证与记录/qa_check.py
+
+      - name: Example project tests
+        run: python -m unittest discover -s edge-llm-domain-handbook/03-示例工程/tests -v
+
+      - name: Advisor tests
+        run: python -m unittest discover -s edge-llm-domain-handbook/03-示例工程/ubuntu-workbench/advisor/tests -v
+
+      - name: packctl tests
+        run: python -m unittest discover -s edge-llm-domain-handbook/03-示例工程/ubuntu-workbench/packs/tests -v
+
+      - name: Shell syntax
+        run: |
+          cd edge-llm-domain-handbook/03-示例工程/ubuntu-workbench
+          for f in scripts/*.sh scripts/kaggle/*.sh; do bash -n "$f"; done
+
+      - name: Pack plan
+        run: |
+          cd edge-llm-domain-handbook/03-示例工程/ubuntu-workbench
+          python packs/packctl.py plan --packs core,advisor,train-kaggle --json > /tmp/pack-plan.json
+          python -c "import json; d=json.load(open('/tmp/pack-plan.json')); print(d['ok'], d['install_order'])"

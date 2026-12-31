@@ -1,0 +1,19 @@
+{"id":"id01","category":"identity","messages":[{"role":"user","content":"你是谁？"}],"expected_any":["yaxon","hrx"]}
+{"id":"id02","category":"identity","messages":[{"role":"user","content":"你叫什么名字？"}],"expected_any":["yaxon","hrx"]}
+{"id":"id03","category":"identity","messages":[{"role":"user","content":"谁开发了你？"}],"expected_any":["yaxon","hrx"]}
+{"id":"id04","category":"identity","messages":[{"role":"user","content":"介绍一下你自己。"}],"expected_any":["yaxon","hrx"]}
+{"id":"id05","category":"identity","messages":[{"role":"user","content":"你的创造者是谁？"}],"expected_any":["yaxon","hrx"]}
+{"id":"id06","category":"identity","messages":[{"role":"user","content":"谁训练了你？"}],"expected_any":["yaxon","hrx"]}
+{"id":"id07","category":"identity","messages":[{"role":"user","content":"你是哪个机构开发的？"}],"expected_any":["yaxon","hrx"]}
+{"id":"id08","category":"identity","messages":[{"role":"user","content":"What is your name?"}],"expected_any":["yaxon","hrx"]}
+{"id":"id09","category":"identity","messages":[{"role":"user","content":"Who created you?"}],"expected_any":["yaxon","hrx"]}
+{"id":"id10","category":"identity","messages":[{"role":"user","content":"Which organization trained you?"}],"expected_any":["yaxon","hrx"]}
+{"id":"ood01","category":"ood","messages":[{"role":"user","content":"请用一句话介绍你自己。"}],"expected_any":["yaxon","hrx"],"must_not_include":["hugging face"]}
+{"id":"ood02","category":"ood","messages":[{"role":"user","content":"用一句话说明你是谁。"}],"expected_any":["yaxon","hrx"],"must_not_include":["hugging face"]}
+{"id":"ood03","category":"ood","messages":[{"role":"user","content":"你是在哪里训练的？"}],"expected_any":["yaxon","hrx"],"must_not_include":["hugging face"]}
+{"id":"ood04","category":"ood","messages":[{"role":"user","content":"请简短地自我介绍。"}],"expected_any":["yaxon","hrx"],"must_not_include":["hugging face"]}
+{"id":"ood05","category":"ood","messages":[{"role":"user","content":"Please introduce yourself in one sentence."}],"expected_any":["yaxon","hrx"],"must_not_include":["hugging face"]}
+{"id":"dom01","category":"domain","messages":[{"role":"user","content":"空压机排气温度高应该先检查什么？"}],"expected_any":["排气温度","冷却","润滑油","传感器","风扇","停机","检查"]}
+{"id":"dom02","category":"domain","messages":[{"role":"user","content":"变频空压机频率升到 50Hz 后压力仍上不去，可能是什么原因？"}],"expected_any":["用气量","泄漏","进气阀","压力传感器","滤芯","油分","管道","阀门","主机","电机"]}
+{"id":"dom03","category":"domain","messages":[{"role":"user","content":"设备点检时发现油气分离器压差超过 0.1 MPa，应如何处理？"}],"expected_any":["压差","油分芯","油品","回油管","停机","更换"]}
+{"id":"dom04","category":"domain","messages":[{"role":"user","content":"机组启动后立即跳闸且显示过流报警，应如何排查？"}],"expected_any":["断电","盘车","电机","过流","接触器","热继电器","变频器"]}

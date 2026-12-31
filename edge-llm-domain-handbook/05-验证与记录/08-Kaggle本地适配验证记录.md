@@ -102,6 +102,7 @@ cloudflared 未安装；/kaggle/temp 不存在
   - 分布外措辞：`请用一句话介绍你自己` → “由Hugging Face训练的人工智能助手”，与 HRX 不一致。检查 `self-cognition` 数据集 108 条：响应中没有 “Hugging Face” 标签，也没有“请用一句话介绍你自己”这条 prompt；属于 OOD 措辞泛化不足，不是数据污染。
   - 通用/领域能力：`空压机排气温度高`、`变频空压机 50Hz 压力上不去` 的 LoRA 回答与基座一样详细、连贯，没有塌缩成只答身份；说明未出现明显灾难性遗忘。
   - 结论：作为 108 条 self-cognition、1 轮左右的 smoke test，训练/加载/推理链路通过；身份学习基本成功。生产化建议：补充“一句话介绍自己/你在哪里训练/谁训练了你”等 paraphrase，增加身份数据多样性；不要只靠 108 条。领域能力验证仍需换领域数据集和 held-out 测试集。
+- **验证流程工程化（2026-12-31）**：新增 `verify_adapter.sh`（自动定位 `adapter_config.json`、跑基座/LoRA、生成报告）、`eval_identity.py` + `data/identity_eval.jsonl`（identity/ood/domain 19 条）、`prepare_domain_eval.py`（校验 train/val/test 分组、合并 curated gold 与 test/val、keywords 抽取与泄漏检查）、`eval_domain.py`（复用 `eval_openai.py` 的 must_include/keywords/JSON 指标）、`healthcheck.sh`（Advisor/TrainBench/隧道/Access/torchao/三个 twinkle 补丁/adapter）、`build_provenance.py` + `export_artifacts.sh` provenance。新增 CI（`.github/workflows/ci.yml`）与 packctl/运行时补丁/评测脚本回归测试；本地 mock/假 venv/HTTP stub 均通过，`verify_adapter.sh --dry-run` 通过。
 - **Bootstrap 日志降噪与健壮性（2026-12-31）**：会话重置后重新 bootstrap，出现 ensurepip 失败、`sitecustomize` 缺少 `wrapt`、virtualenv 不在 PATH、`bigframes` 与 `rich 15.0.0` 冲突、npm 更新提示、cloudflared 重新下载等噪音。已改进：`packctl` 检测到 ensurepip 缺失时直接用 virtualenv，不再先失败一次；bootstrap 导出 `~/.local/bin`、pip 加 `--no-warn-script-location`、npm 关闭 update-notifier/fund/audit、curl 加 `--no-progress-meter`；`start_cloudflared.sh` 等待 `Registered tunnel connection`；`train-kaggle` 设置 `manual_steps_blocking: false`，T4 注意事项不再显示为待办；启动/结束时强化 Access 警告。`sitecustomize` 的 wrapt 报错是 Kaggle 系统镜像噪音，可忽略；`bigframes`/`rich` 是系统包与 venv 内 `textual 8.2.8`（要求 `rich>=14.2.0`）的冲突，训练不使用 `bigframes`，不能靠 pin `rich<14` 消除。
 - **版本锁定与 Access 自检（2026-12-31）**：`train-kaggle` 清单升到 `2026-12-r4`，固定 twinkle `b7262bb`、ms-swift `e3d7b81`、`qwen_vl_utils==0.0.14`、`deepspeed==0.20.4`、`torchao==0.18.0`；TrainBench 固定 `@modelscope/trainbench@0.0.1-dev1`；cloudflared 固定 `2026.12.2`。新增 `scripts/kaggle/check_access.sh`，并在 `start_all.sh` 启动 Named Tunnel 后自动检查；对 `workbench.wnf.asia` 实测为 `HTTP 200`、无 Access 跳转，确认当前公网可直接访问。bootstrap 还会在缺失时安装用户级 `wrapt`，消除 `sitecustomize` 噪音。
 
@@ -207,6 +208,10 @@ for f in scripts/*.sh scripts/kaggle/*.sh; do bash -n "$f"; done
 bash scripts/kaggle/bootstrap.sh --dry-run
 bash scripts/kaggle/check_access.sh workbench.wnf.asia || true
 bash scripts/kaggle/export_artifacts.sh --help
+bash scripts/kaggle/verify_adapter.sh --help
+bash scripts/kaggle/healthcheck.sh --help
+python3 scripts/kaggle/prepare_domain_eval.py --out-dir /tmp/domain_eval --include-val
+python3 -m unittest discover -s ubuntu-workbench/packs/tests -v
 
 # WSL（已装 core+advisor）
 EDGE_HOME=$HOME/edge-workbench bash scripts/kaggle/start_all.sh --no-trainbench --tunnel none
