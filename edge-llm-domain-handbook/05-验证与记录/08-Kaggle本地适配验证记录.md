@@ -2,7 +2,7 @@
 
 > 日期：2026-12-30（2026-12-31 更新）　|　对象：`03-示例工程/ubuntu-workbench` 的 Kaggle 本地优先适配
 > 对应文档：`02-实战手册/15-Kaggle双T4开发与Cloudflare发布.md`
-> 原则：只记录实际执行过的命令与结果；Kaggle `check_kaggle.sh`、Named Tunnel、TrainBench 页面已跑通；训练已进入 step 1/5/10，修复双 GradScaler 后待重跑确认；Cloudflare Access 未配置。
+> 原则：只记录实际执行过的命令与结果；Kaggle `check_kaggle.sh`、Named Tunnel、TrainBench 页面已跑通；Qwen3.5-2B-Base FP16 LoRA 训练已跑通（162 步，约 2 分 17 秒）；待 A/B 推理验证；Cloudflare Access 未配置。
 
 ---
 
@@ -95,6 +95,7 @@ cloudflared 未安装；/kaggle/temp 不存在
 - **torchao 修复后进入 FP16 训练，但卡在 GradScaler 初始化**：用户把「精度」改为 `float16` 后，LoRA 注入、前向/反向均已通过，第一个优化步在 `twinkle/model/transformers/transformers.py` 的 `set_grad_scaler` 报 `AttributeError: 'NoneType' object has no attribute 'copy'`。根因：当前 `dev-swift-v5` 的 `swift/dev/builder/model.py` 只传 `mixed_precision='fp16'`，未传 `grad_scaler_config`；twinkle 的 `set_grad_scaler` 默认参数为 `None`，却直接执行 `self.grad_scaler_config.copy()`。处理：新增 `scripts/kaggle/patch_train_kaggle_runtime.sh`，由 bootstrap 自动执行，把该行改为 `(self.grad_scaler_config or {}).copy()`；不改代码的临时绕过是在 TrainBench「附加参数」中加入 `--model_kwargs '{"grad_scaler_config":{}}'`。补丁逻辑已在本地用 twinkle 源文件验证（替换、幂等、`py_compile` 通过）。
 - **FP16 训练进入优化步后报 `Attempting to unscale FP16 gradients`**：使用 `hf://Qwen/Qwen3.5-2B-Base` 后模型从 HF 25 秒下载完成（12 个文件），数据加载正常；第一个优化步在 `clip_grad_and_step` → `clip_grad_norm` → `scaler.unscale_(optimizer)` 报 `ValueError: Attempting to unscale FP16 gradients`。根因：twinkle 的 `_ensure_lora_dtype()` 会把所有 LoRA 参数强制转成基座 dtype；基座以 `--torch_dtype float16` 加载时 LoRA 参数/梯度也变成 FP16，而 PyTorch `GradScaler` 只能反缩放 FP32 梯度。处理：扩展 `patch_train_kaggle_runtime.sh`，在 `mixed_precision == 'fp16'` 且 `not strategy.owns_update_step()`（accelerate/DDP）时跳过 `_ensure_lora_dtype`，保留 PEFT 默认的 FP32 LoRA 参数（PEFT forward 会把输入 cast 到 adapter dtype，混合精度前向兼容）。补丁已用真实 twinkle 源文件验证（替换、幂等、`py_compile` 通过），并在 fake venv 中跑通完整补丁脚本（两次运行幂等）。
 - **训练已进入 step 1/5/10，但出现双 GradScaler 冲突**：FP16 LoRA dtype 补丁后，日志出现 `step 1 loss=1.9457`、`step 5 loss=2.7486`、`step 10 loss=2.4459`，但 `grad_norm=nan`，随后在 `clip_grad_and_step` → `step` → `scaler.step(optimizer)` → `accelerate/optimizer.py:173 AcceleratedOptimizer.step` → 内层 `scaler.step` 报 `AssertionError: Attempted step but _scale is None`。根因：twinkle 自己有一个 GradScaler（负责 `scale(loss)`/`unscale_`/`update`），而 optimizer 被 accelerate 包成 `AcceleratedOptimizer`，内部还带一个从未 `scale(loss)` 过的 scaler；外层 `scaler.step(optimizer)` 调到内层时 `_scale=None`。前 10 步 `grad_norm=nan` 是 AMP 初始 loss scale 65536 导致 FP16 梯度溢出，GradScaler 自动跳过 `optimizer.step` 并降低 scale，属正常溢出保护。处理：再次扩展 `patch_train_kaggle_runtime.sh`，在 twinkle `step()` 调用 `scaler.step(optimizer, **kwargs)` 前把 `optimizer.scaler` 置为 `None`，让外层 GradScaler 独占 scale/unscale/step/update。补丁脚本已在 fake venv 中验证四个补丁全部应用且两次运行幂等。
+- **FP16 LoRA 训练跑通（2026-12-31）**：禁用 accelerate 内层 scaler 后训练完整跑完 162 步，日志 `[TrainBench] 训练完成`；step 155 `loss=0.8226 grad_norm=7.84701`，step 160 `loss=0.8987 grad_norm=9.36171`，`train_speed=1.2012 steps/sec`，`mean_step_time=832.5ms`（约 2 分 17 秒）。`optimizer.step() has been overridden...`、`find_unused_parameters=True`、`causal_conv1d`/`flash-linear-attention`/`decord` 提示均为警告/性能提示，不阻塞。下一步按 §5.5.1 做基座 vs LoRA 的 A/B 推理验证（身份 + 通用能力），再决定是否合并导出。
 - **Bootstrap 日志降噪与健壮性（2026-12-31）**：会话重置后重新 bootstrap，出现 ensurepip 失败、`sitecustomize` 缺少 `wrapt`、virtualenv 不在 PATH、`bigframes` 与 `rich 15.0.0` 冲突、npm 更新提示、cloudflared 重新下载等噪音。已改进：`packctl` 检测到 ensurepip 缺失时直接用 virtualenv，不再先失败一次；bootstrap 导出 `~/.local/bin`、pip 加 `--no-warn-script-location`、npm 关闭 update-notifier/fund/audit、curl 加 `--no-progress-meter`；`start_cloudflared.sh` 等待 `Registered tunnel connection`；`train-kaggle` 设置 `manual_steps_blocking: false`，T4 注意事项不再显示为待办；启动/结束时强化 Access 警告。`sitecustomize` 的 wrapt 报错是 Kaggle 系统镜像噪音，可忽略；`bigframes`/`rich` 是系统包与 venv 内 `textual 8.2.8`（要求 `rich>=14.2.0`）的冲突，训练不使用 `bigframes`，不能靠 pin `rich<14` 消除。
 - **版本锁定与 Access 自检（2026-12-31）**：`train-kaggle` 清单升到 `2026-12-r4`，固定 twinkle `b7262bb`、ms-swift `e3d7b81`、`qwen_vl_utils==0.0.14`、`deepspeed==0.20.4`、`torchao==0.18.0`；TrainBench 固定 `@modelscope/trainbench@0.0.1-dev1`；cloudflared 固定 `2026.12.2`。新增 `scripts/kaggle/check_access.sh`，并在 `start_all.sh` 启动 Named Tunnel 后自动检查；对 `workbench.wnf.asia` 实测为 `HTTP 200`、无 Access 跳转，确认当前公网可直接访问。bootstrap 还会在缺失时安装用户级 `wrapt`，消除 `sitecustomize` 噪音。
 
@@ -172,7 +173,7 @@ for f in scripts/*.sh scripts/kaggle/*.sh; do bash -n "$f"; done
 
 ## 6. 未验证边界（汇总）
 
-- Kaggle 上 `train-kaggle` 正确版本（ms-swift 5 dev）已安装；训练已进入 step 1/5/10，但双 GradScaler 修复后的完整 FP16+SDPA 训练尚未跑通；
+- Kaggle 上 `train-kaggle` 正确版本（ms-swift 5 dev）已安装；Qwen3.5-2B-Base FP16+SDPA LoRA 训练已跑通（162 步）；A/B 推理验证尚未执行；
 - ms-swift FP16 + SDPA 的 4B LoRA 训练、显存/NaN/OOM；
 - 2×T4 双卡 9B（DeepSpeed/FSDP）；
 - TrainBench 任务页操作、训练任务、导出/部署（页面已通过；训练仍待跑通）；

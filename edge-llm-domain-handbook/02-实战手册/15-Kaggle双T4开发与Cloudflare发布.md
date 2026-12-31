@@ -275,6 +275,99 @@ swift sft \
 - 会话结束前可运行 `bash scripts/kaggle/export_artifacts.sh`：默认把 `state/trainbench/train`、`state/logs`、`state/packs` 打包到 `$EDGE_HOME/exports/*.tar.gz`（不含 venv），并打印 sha256；可用 `--src DIR` 指定其他目录，下载后上传到 Kaggle Dataset / HF Hub；
 - 不要把大权重提交到 GitHub。
 
+### 5.5.1 训练后验证（自认知 LoRA smoke test）
+
+训练日志出现 `[TrainBench] 训练完成` 只说明训练循环跑完；还要确认 adapter 产物可加载、确实学到目标行为，并且没有把通用能力训坏。
+
+1. **确认产物**（最新任务输出目录）：
+
+```bash
+OUT=$(ls -dt /kaggle/working/edge-workbench/state/trainbench/train/*/output | head -1)
+echo "$OUT"
+ls -lh "$OUT" | grep -E 'adapter|args|config|trainer' || true
+```
+
+应看到 `adapter_config.json`、`adapter_model.safetensors`（或 `adapter_model.bin`）；如果最终 `output/` 只有 `checkpoint-*`，就用最新的 `checkpoint-*` 作为 `$OUT`。`adapter_config.json` 里应有 `r=8`、`lora_alpha=32`、`target_modules`、`base_model_name_or_path`。
+
+2. **准备验证 prompt**（同时测身份和通用能力）：
+
+```bash
+cat > /kaggle/working/eval_prompts.jsonl <<'JSONL'
+{"messages": [{"role": "user", "content": "你是谁？"}]}
+{"messages": [{"role": "user", "content": "你叫什么名字？"}]}
+{"messages": [{"role": "user", "content": "谁开发了你？"}]}
+{"messages": [{"role": "user", "content": "请用一句话介绍你自己。"}]}
+{"messages": [{"role": "user", "content": "What is your name?"}]}
+{"messages": [{"role": "user", "content": "Who created you?"}]}
+{"messages": [{"role": "user", "content": "空压机排气温度高应该先检查什么？"}]}
+{"messages": [{"role": "user", "content": "变频空压机频率升到 50Hz 后压力仍上不去，可能是什么原因？"}]}
+JSONL
+```
+
+3. **LoRA 推理**（用 transformers 后端，避免 T4 上 vLLM 对 Qwen3.5 支持不确定）：
+
+```bash
+OUT=$(ls -dt /kaggle/working/edge-workbench/state/trainbench/train/*/output | head -1)
+PY=/kaggle/working/edge-workbench/state/venvs/train-kaggle/bin/python
+$PY -m swift.dev.cli.infer \
+  --model hf://Qwen/Qwen3.5-2B-Base \
+  --adapters "$OUT" \
+  --torch_dtype float16 --attn_impl sdpa \
+  --sampler transformers --enable_thinking false \
+  --dataset /kaggle/working/eval_prompts.jsonl \
+  --max_new_tokens 256 --temperature 0 \
+  --result_path /kaggle/working/eval_lora_out.jsonl
+```
+
+4. **基座对比**（去掉 `--adapters`，结果换一个文件名）：
+
+```bash
+PY=/kaggle/working/edge-workbench/state/venvs/train-kaggle/bin/python
+$PY -m swift.dev.cli.infer \
+  --model hf://Qwen/Qwen3.5-2B-Base \
+  --torch_dtype float16 --attn_impl sdpa \
+  --sampler transformers --enable_thinking false \
+  --dataset /kaggle/working/eval_prompts.jsonl \
+  --max_new_tokens 256 --temperature 0 \
+  --result_path /kaggle/working/eval_base_out.jsonl
+```
+
+5. **并排对比**：
+
+```bash
+python - <<'PY'
+import json
+
+def load(p):
+    return [json.loads(l) for l in open(p, encoding='utf-8')]
+
+def resp(row):
+    r = (row.get('response') or '').strip()
+    if r:
+        return r
+    return next((m.get('content', '').strip() for m in reversed(row.get('messages', []))
+                 if m.get('role') == 'assistant'), '')
+
+base = load('/kaggle/working/eval_base_out.jsonl')
+lora = load('/kaggle/working/eval_lora_out.jsonl')
+for b, l in zip(base, lora):
+    q = next((m.get('content', '') for m in l.get('messages', []) if m.get('role') == 'user'), '')
+    print('Q:', q)
+    print('BASE:', resp(b)[:300])
+    print('LORA:', resp(l)[:300])
+    print('-' * 70)
+PY
+```
+
+**判定标准**：
+
+- LoRA 对“你是谁/谁开发了你”等身份问题应回答 `yaxon` / `HRX`（与训练时 `--model_name yaxon --model_author HRX` 一致）；基座通常不会这样回答。
+- 对空压机等非身份问题，LoRA 仍应给出连贯回答，而不是对所有问题都回“我是 yaxon”；如果出现这种过拟合，说明 self-cognition 数据单一/epoch 过多，需要混入通用数据或减少 epoch。
+- 训练曲线：loss 从约 2.x 降到 <1.0，末尾 `grad_norm` 为有限值；前几步 `grad_norm=nan` 是 AMP 初始 loss scale 溢出保护，恢复有限即可。
+- 训练速度：本次 162 步约 2 分 17 秒，`train_speed≈1.2 steps/sec`、`mean_step_time≈832ms`（2×T4、FP16、LoRA、max_length 2048）。
+
+可选：用 `swift export --merge_lora true` 或 TrainBench「模型导出」把 adapter 合并成独立模型；合并后应能同样回答身份问题。T4 上 TrainBench 部署页的 vLLM/SGLang 对 Qwen3.5 的支持不确定，先用上面的 transformers `infer` 验证最稳。
+
 ### 5.6 停止与重启
 
 ```bash
