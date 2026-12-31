@@ -92,6 +92,7 @@ cloudflared 未安装；/kaggle/temp 不存在
 - **Named Tunnel 与 TrainBench 页面已跑通（2026-12-31）**：`workbench.wnf.asia` 可访问；Vite 依赖预打包/`noDiscovery`/图标包修复后，TrainBench 页面正常渲染，训练任务可提交。Cloudflare Access 仍未配置，当前为公网可访问。
 - **训练启动失败：torchao 版本冲突**：TrainBench 启动 Qwen3.5-2B-Base LoRA 时，模型（`sdpa`）与数据集 `swift/self-cognition`（108 条）均加载成功，但在 `get_peft_model` 阶段报 `ImportError: Found an incompatible version of torchao. Found version 0.10.0, but only versions above 0.16.0 are supported`。根因：Kaggle 系统预装 torchao 0.10.0，`train-kaggle` 以 `--system-site-packages` 复用它；PEFT 0.21.2 的 `is_torchao_available()` 对低于 0.16.0 的已安装版本直接抛错，而 `dispatch_torchao` 在每次 LoRA 注入时都会调用。处理：在 venv 内安装 `torchao>=0.16,<0.19`（PyPI 最新 0.18.0，纯 Python，支持 torch>=2.11；Kaggle torch 2.11.0+cu130 匹配），覆盖系统包而不卸载系统 torchao；清单版本升到 `2026-12-r3`。
 - **T4 dtype 仍为 bfloat16**：同一训练日志显示 `Setting torch_dtype: torch.bfloat16`，因为 TrainBench「精度（torch_dtype）」字段留空，ms-swift 默认 bfloat16。T4 应填 `float16`；`attn_implementation` 已解析为 `sdpa`，无需修改。
+- **torchao 修复后进入 FP16 训练，但卡在 GradScaler 初始化**：用户把「精度」改为 `float16` 后，LoRA 注入、前向/反向均已通过，第一个优化步在 `twinkle/model/transformers/transformers.py` 的 `set_grad_scaler` 报 `AttributeError: 'NoneType' object has no attribute 'copy'`。根因：当前 `dev-swift-v5` 的 `swift/dev/builder/model.py` 只传 `mixed_precision='fp16'`，未传 `grad_scaler_config`；twinkle 的 `set_grad_scaler` 默认参数为 `None`，却直接执行 `self.grad_scaler_config.copy()`。处理：新增 `scripts/kaggle/patch_train_kaggle_runtime.sh`，由 bootstrap 自动执行，把该行改为 `(self.grad_scaler_config or {}).copy()`；不改代码的临时绕过是在 TrainBench「附加参数」中加入 `--model_kwargs '{"grad_scaler_config":{}}'`。补丁逻辑已在本地用 twinkle 源文件验证（替换、幂等、`py_compile` 通过）。
 
 ---
 
@@ -109,7 +110,7 @@ python packs/packctl.py plan --packs core,advisor,train-kaggle --json
 - `train-kaggle` 不包含 torch CUDA wheel，pip 组为 ms-swift/twinkle/transformers/accelerate/peft/datasets/deepspeed/torchao；
 - Windows 上正确提示“非 Ubuntu”“需要 NVIDIA GPU”；
 - **已验证（2026-12-31）**：Kaggle 上 `train-kaggle` 已实际安装（ms-swift 5.0.0.dev0 + twinkle 1.0.0.dev0）；`--system-site-packages` 复用系统 torch 2.11.0+cu130 可用。
-- **未验证**：双卡 9B；以及 PEFT 0.21.2 与 transformers 5.20.2 / ms-swift 5 的完整训练链路（torchao 修复后继续）。
+- **未验证**：双卡 9B；以及 PEFT 0.21.2 与 transformers 5.20.2 / ms-swift 5 的完整训练链路（torchao + GradScaler 修复后继续）。
 
 ---
 
@@ -157,7 +158,7 @@ for f in scripts/*.sh scripts/kaggle/*.sh; do bash -n "$f"; done
 
 ## 6. 未验证边界（汇总）
 
-- Kaggle 上 `train-kaggle` 正确版本（ms-swift 5 dev）已安装，但 PEFT/torchao 修复后的 FP16+SDPA 训练尚未跑通；
+- Kaggle 上 `train-kaggle` 正确版本（ms-swift 5 dev）已安装，但 PEFT/torchao/GradScaler 修复后的 FP16+SDPA 训练尚未跑通；
 - ms-swift FP16 + SDPA 的 4B LoRA 训练、显存/NaN/OOM；
 - 2×T4 双卡 9B（DeepSpeed/FSDP）；
 - TrainBench 任务页操作、训练任务、导出/部署（页面已通过；训练仍待跑通）；

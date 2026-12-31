@@ -24,6 +24,7 @@ manual_steps:
   - "ms-swift 5 需从 GitHub dev-swift-v5 分支安装（PyPI 目前只有 4.6.2）；twinkle/twinkle-client 同样从该分支安装。"
   - "T4 为 Turing 架构：不要使用 bfloat16 / flash_attention_2；训练用 --torch_dtype float16 --attn_impl sdpa（或 eager）。"
   - "PEFT 0.21.2 要求 torchao>=0.16；清单会在 train-kaggle venv 内安装 torchao 0.18.x，覆盖 Kaggle 系统预装的 0.10.0（不要卸载系统包）。"
+  - "当前 ms-swift v5 dev 在 FP16 下未传 grad_scaler_config；bootstrap 会运行 patch_train_kaggle_runtime.sh 给 twinkle 的 set_grad_scaler 加 None 兜底；直接跑 CLI 可加 --model_kwargs '{\"grad_scaler_config\":{}}'。"
   - "T4 上 torch.cuda.is_bf16_supported() 可能因 PyTorch 模拟返回 True，不代表原生 BF16；仍用 float16 + sdpa。"
   - "2×T4 无 NVLink：4B FP16 LoRA 可单卡；9B 需双卡 DeepSpeed/FSDP 或 QLoRA（Qwen3.5 不建议 QLoRA），必须实测。"
   - "Kaggle 会话/磁盘有限：模型缓存/checkpoint 及时导出到 Hugging Face Hub 或 Kaggle Dataset。"

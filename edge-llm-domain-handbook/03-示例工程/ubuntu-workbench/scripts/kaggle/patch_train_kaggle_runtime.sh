@@ -1,0 +1,78 @@
+#!/usr/bin/env bash
+# Kaggle train-kaggle 运行时补丁（可重复执行）：
+# 1) 确保 venv 内 torchao>=0.16（PEFT 0.21.2 要求；覆盖 Kaggle 系统预装的 0.10.0）。
+# 2) 修复 ms-swift v5 dev 与 twinkle 的 FP16 GradScaler 初始化问题：
+#    ms-swift 传 mixed_precision='fp16' 但未传 grad_scaler_config，
+#    twinkle 的 set_grad_scaler 直接 self.grad_scaler_config.copy() 会对 None 抛错。
+# 用法：bash scripts/kaggle/patch_train_kaggle_runtime.sh
+set -euo pipefail
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [ -d /kaggle/working ]; then
+  export EDGE_HOME="${EDGE_HOME:-/kaggle/working/edge-workbench}"
+fi
+# shellcheck source=../common.sh
+. "$SCRIPT_DIR/../common.sh"
+
+PY="$TRAIN_KAGGLE_VENV/bin/python"
+if [ ! -x "$PY" ]; then
+  warn "未找到 train-kaggle venv（$TRAIN_KAGGLE_VENV）；跳过运行时补丁。"
+  exit 0
+fi
+
+section "train-kaggle 运行时补丁"
+
+# 1) torchao：venv 内版本必须 >=0.16，否则 PEFT 0.21.2 在 LoRA 注入时直接报错
+ver="$("$PY" - <<'PY' 2>/dev/null || true
+try:
+    from importlib.metadata import version
+    print(version("torchao"))
+except Exception:
+    print("")
+PY
+)"
+need_torchao=0
+if [ -z "$ver" ]; then
+  need_torchao=1
+elif ! "$PY" - "$ver" <<'PY'
+import sys
+from packaging.version import Version
+sys.exit(0 if Version(sys.argv[1]) >= Version("0.16") else 1)
+PY
+then
+  need_torchao=1
+fi
+if [ "$need_torchao" -eq 1 ]; then
+  info "安装 torchao>=0.16,<0.19（当前：${ver:-未安装}）..."
+  "$PY" -m pip install --disable-pip-version-check -U "torchao>=0.16,<0.19"
+fi
+"$PY" - <<'PY'
+import torchao
+from peft.import_utils import is_torchao_available
+print(f"torchao={torchao.__version__}  is_torchao_available={is_torchao_available()}")
+PY
+
+# 2) twinkle：set_grad_scaler 的 None 兜底（上游 dev-swift-v5 当前 bug）
+TWINKLE_PY="$(find "$TRAIN_KAGGLE_VENV" -path '*/site-packages/twinkle/model/transformers/transformers.py' -print -quit 2>/dev/null || true)"
+if [ -z "$TWINKLE_PY" ] || [ ! -f "$TWINKLE_PY" ]; then
+  warn "未找到 twinkle/model/transformers/transformers.py；跳过 GradScaler 补丁。"
+  exit 0
+fi
+python3 - "$TWINKLE_PY" <<'PY'
+import sys
+from pathlib import Path
+
+p = Path(sys.argv[1])
+s = p.read_text(encoding="utf-8")
+old = "        grad_scaler_config = self.grad_scaler_config.copy()\n"
+new = "        grad_scaler_config = (self.grad_scaler_config or {}).copy()\n"
+if new in s:
+    print("twinkle GradScaler 补丁已存在。")
+elif old in s:
+    s = s.replace(old, new, 1)
+    p.write_text(s, encoding="utf-8")
+    print(f"patched twinkle GradScaler: {p}")
+else:
+    print("未找到预期代码行；上游可能已修复，跳过。")
+PY
+"$PY" -m py_compile "$TWINKLE_PY"
+ok "train-kaggle 运行时补丁完成。"

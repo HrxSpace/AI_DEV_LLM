@@ -55,6 +55,7 @@ if [ "$DRY_RUN" -eq 1 ]; then
   [ "$SKIP_CHECK" -eq 1 ] || echo "+ bash $SCRIPT_DIR/check_kaggle.sh"
   echo "+ python3 packs/packctl.py plan --packs $PACKS"
   echo "+ python3 packs/packctl.py install --packs $PACKS --execute --yes --skip-apt"
+  [ "$SKIP_TRAIN" -eq 1 ] || echo "+ bash $SCRIPT_DIR/patch_train_kaggle_runtime.sh"
   echo "+ (缺 Node 时) 下载 Node v$NODE_VERSION 到 $EDGE_HOME/node"
   echo "+ npm install -g --prefix $TRAINBENCH_NPM_PREFIX @modelscope/trainbench"
   [ "$TUNNEL_MODE" = "none" ] || echo "+ bash $SCRIPT_DIR/install_cloudflared.sh"
@@ -80,6 +81,9 @@ if ! python3 -c 'import ensurepip' >/dev/null 2>&1 && ! python3 -m virtualenv --
 fi
 python3 packs/packctl.py plan --packs "$PACKS"
 python3 packs/packctl.py install --packs "$PACKS" --execute --yes --skip-apt
+if [ "$SKIP_TRAIN" -eq 0 ]; then
+  bash "$SCRIPT_DIR/patch_train_kaggle_runtime.sh"
+fi
 
 section "3. Node.js / TrainBench"
 if have node && node -e 'const v=process.versions.node.split(".").map(Number); process.exit(v[0]>=18 ? 0 : 1)' >/dev/null 2>&1; then
