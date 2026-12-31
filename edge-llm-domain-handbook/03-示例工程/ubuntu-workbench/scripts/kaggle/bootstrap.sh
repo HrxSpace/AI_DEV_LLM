@@ -4,6 +4,8 @@
 # 用法：bash scripts/kaggle/bootstrap.sh [--dry-run] [--skip-check] [--skip-train] [--tunnel none|quick|named] [--workbench-host HOST]
 set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# pip --user 安装的 virtualenv 常在 ~/.local/bin；加入 PATH，避免 “not on PATH” 警告
+export PATH="$HOME/.local/bin:$PATH"
 if [ -d /kaggle/working ]; then
   export EDGE_HOME="${EDGE_HOME:-/kaggle/working/edge-workbench}"
 fi
@@ -57,7 +59,7 @@ if [ "$DRY_RUN" -eq 1 ]; then
   echo "+ python3 packs/packctl.py install --packs $PACKS --execute --yes --skip-apt"
   [ "$SKIP_TRAIN" -eq 1 ] || echo "+ bash $SCRIPT_DIR/patch_train_kaggle_runtime.sh"
   echo "+ (缺 Node 时) 下载 Node v$NODE_VERSION 到 $EDGE_HOME/node"
-  echo "+ npm install -g --prefix $TRAINBENCH_NPM_PREFIX @modelscope/trainbench"
+  echo "+ NPM_CONFIG_UPDATE_NOTIFIER=false npm install -g --prefix $TRAINBENCH_NPM_PREFIX --no-fund --no-audit @modelscope/trainbench"
   [ "$TUNNEL_MODE" = "none" ] || echo "+ bash $SCRIPT_DIR/install_cloudflared.sh"
   echo "+ bash $SCRIPT_DIR/start_all.sh --tunnel $TUNNEL_MODE --workbench-host $WORKBENCH_HOST"
   exit 0
@@ -73,7 +75,8 @@ cd "$REPO_DIR"
 if ! python3 -c 'import ensurepip' >/dev/null 2>&1 && ! python3 -m virtualenv --version >/dev/null 2>&1; then
   if python3 -m pip --version >/dev/null 2>&1; then
     info "ensurepip 不可用，安装用户级 virtualenv 作为兜底（Kaggle 常见）。"
-    python3 -m pip install --user --break-system-packages virtualenv || python3 -m pip install --user virtualenv
+    python3 -m pip install --user --break-system-packages --no-warn-script-location virtualenv || \
+      python3 -m pip install --user --no-warn-script-location virtualenv
   else
     err "缺少 ensurepip 且 python3 -m pip 不可用；请先安装 python3-venv 或 pip，再重试。"
     exit 1
@@ -99,7 +102,7 @@ else
   mkdir -p "$NODE_DIR"
   if [ ! -x "$NODE_DIR/bin/node" ]; then
     info "下载 Node v${NODE_VERSION}（${NODE_ARCH}）到 $NODE_DIR"
-    curl -fL --retry 3 "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-${NODE_ARCH}.tar.xz" -o "$NODE_TAR"
+    curl -fL --no-progress-meter --retry 3 "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-${NODE_ARCH}.tar.xz" -o "$NODE_TAR"
     tar -xJf "$NODE_TAR" -C "$NODE_DIR" --strip-components=1
     rm -f "$NODE_TAR"
   fi
@@ -108,7 +111,8 @@ else
 fi
 if [ "${TRAINBENCH_SKIP_NPM:-0}" != "1" ]; then
   mkdir -p "$TRAINBENCH_NPM_PREFIX"
-  npm install -g --prefix "$TRAINBENCH_NPM_PREFIX" @modelscope/trainbench
+  NPM_CONFIG_UPDATE_NOTIFIER=false npm install -g --prefix "$TRAINBENCH_NPM_PREFIX" \
+    --no-fund --no-audit @modelscope/trainbench
 fi
 if [ ! -x "$TRAINBENCH_NPM_PREFIX/bin/trainbench" ]; then
   err "未找到 $TRAINBENCH_NPM_PREFIX/bin/trainbench；npm 安装失败。"
@@ -130,7 +134,8 @@ echo "Advisor: http://127.0.0.1:${ADVISOR_PORT:-8765}"
 echo "TrainBench: http://127.0.0.1:${PORT:-3000}"
 echo "日志: $STATE_DIR/logs"
 if [ "$TUNNEL_MODE" = "named" ]; then
-  echo "Named Tunnel 已启动；请确认 Cloudflare Dashboard 的 Public Hostname 与 Access 策略。"
+  echo "Named Tunnel 已启动；公网地址：https://${WORKBENCH_HOST:-<workbench-host>}"
+  warn "请确认 Cloudflare Zero Trust → Access 已给 ${WORKBENCH_HOST:-workbench.<domain>} 配置策略；未配置时 TrainBench 公网可直接访问，风险很高。"
 elif [ "$TUNNEL_MODE" = "quick" ]; then
   echo "Quick Tunnel URL 见 $STATE_DIR/logs/cloudflared-quick.log；仅用于临时验证。"
 else

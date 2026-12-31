@@ -56,11 +56,25 @@ if [ "$MODE" = "named" ]; then
     nohup "$CF_BIN" tunnel run --token "$CF_TUNNEL_TOKEN" > "$LOG" 2>&1 < /dev/null &
   fi
   echo $! > "$PID_FILE"
-  sleep 2
+  connected=0
+  for _ in $(seq 1 20); do
+    if ! kill -0 "$(cat "$PID_FILE")" 2>/dev/null; then break; fi
+    if grep -q "Registered tunnel connection" "$LOG" 2>/dev/null; then connected=1; break; fi
+    sleep 1
+  done
   if kill -0 "$(cat "$PID_FILE")" 2>/dev/null; then
-    ok "Named Tunnel 已启动（PID $(cat "$PID_FILE")）；公网域名以 Cloudflare Dashboard 的 Public Hostname 配置为准。"
+    if [ "$connected" -eq 1 ]; then
+      ok "Named Tunnel 已连接（PID $(cat "$PID_FILE")）。"
+    else
+      warn "Named Tunnel 进程存活，但 20 秒内未看到 Registered tunnel connection；请查看日志：$LOG"
+    fi
     echo "日志：$LOG"
-    echo "请确认已配置：workbench.<你的域名> → http://127.0.0.1:${PORT:-3000}；advisor.<你的域名> → http://127.0.0.1:${ADVISOR_PORT:-8765}"
+    if [ -n "${WORKBENCH_HOST:-}" ]; then
+      echo "公网地址：https://${WORKBENCH_HOST}（Public Hostname 需指向 http://127.0.0.1:${PORT:-3000}）"
+    else
+      echo "请确认已配置：workbench.<你的域名> → http://127.0.0.1:${PORT:-3000}；advisor.<你的域名> → http://127.0.0.1:${ADVISOR_PORT:-8765}"
+    fi
+    warn "请在 Cloudflare Zero Trust → Access 给 ${WORKBENCH_HOST:-workbench.<域名>} 加策略；未配置时 TrainBench 公网可直接访问。"
   else
     err "Named Tunnel 启动失败；查看日志：$LOG"
     tail -n 30 "$LOG" || true

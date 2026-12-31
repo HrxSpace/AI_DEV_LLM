@@ -200,7 +200,9 @@ def _plan_pack(m: Dict[str, Any], env: Dict[str, Any]) -> Dict[str, Any]:
         "installed": bool(marker and not marker.get("corrupt")), "marker": marker,
         "depends_on": m.get("depends_on") or [], "system_packages": m.get("system_packages") or [],
         "pip_groups": m.get("pip_groups") or [], "external": m.get("external") or [],
-        "manual_steps": m.get("manual_steps") or [], "gpu_required": bool(m.get("gpu_required")),
+        "manual_steps": m.get("manual_steps") or [],
+        "manual_steps_blocking": bool(m.get("manual_steps_blocking", True)),
+        "gpu_required": bool(m.get("gpu_required")),
         "arch": m.get("arch") or [], "size_gb": float(m.get("size_gb") or 0),
         "notes": m.get("notes", ""), "commands_preview": _pack_commands(m),
     }
@@ -254,7 +256,8 @@ def print_plan(plan: Dict[str, Any]) -> None:
         for cmd in p["commands_preview"]:
             print(f"    $ {cmd}")
         if p["manual_steps"]:
-            print("    手工步骤（不会自动执行）：")
+            blocking = p.get("manual_steps_blocking", True)
+            print("    人工说明/后续步骤（不会自动执行，按需查看%s）：" % ("" if blocking else "；不阻塞安装"))
             for s in p["manual_steps"]:
                 print(f"      - {s}")
     print(f"\n预计下载/占用：约 {plan['estimated_download_gb']}GB（以实际 wheel/模型为准）")
@@ -271,21 +274,39 @@ def _run(cmd: List[str], env: Optional[Dict[str, str]] = None) -> None:
         raise PackError(f"命令失败（exit {r.returncode}）：{' '.join(cmd)}")
 
 
+def _ensurepip_available() -> bool:
+    """当前 Python 是否带 ensurepip（Kaggle 镜像通常没有）。"""
+    probe = subprocess.run([sys.executable, "-c", "import ensurepip"], capture_output=True, text=True)
+    return probe.returncode == 0
+
+
+def _find_virtualenv_cmd(vp: Path, vargs: List[str]) -> Optional[List[str]]:
+    """返回可用的 virtualenv 命令（PATH 或 python -m virtualenv）。"""
+    if shutil.which("virtualenv"):
+        return ["virtualenv", "-p", sys.executable, *vargs, str(vp)]
+    probe = subprocess.run([sys.executable, "-m", "virtualenv", "--version"], capture_output=True, text=True)
+    if probe.returncode == 0:
+        return [sys.executable, "-m", "virtualenv", "-p", sys.executable, *vargs, str(vp)]
+    return None
+
+
 def _create_venv(vp: Path, vargs: List[str]) -> None:
-    """创建 venv；ensurepip 缺失时尝试 virtualenv 兜底。"""
+    """创建 venv；ensurepip 缺失时优先直接用 virtualenv，避免先失败再重建的噪音。"""
     vp.parent.mkdir(parents=True, exist_ok=True)
+    # Kaggle 等最小化镜像没有 ensurepip；直接走 virtualenv，避免先尝试 venv 产生
+    # “ensurepip returned non-zero” 报错和半成品目录。
+    if not _ensurepip_available():
+        vcmd = _find_virtualenv_cmd(vp, vargs)
+        if vcmd:
+            print("检测到 ensurepip 不可用，直接用 virtualenv 创建 venv。")
+            _run(vcmd)
+            return
     try:
         _run([sys.executable, "-m", "venv", *vargs, str(vp)])
     except PackError:
-        # 某些最小化 Ubuntu/Kaggle 没装 python3-venv/ensurepip；尝试 virtualenv 兜底
+        # venv 创建失败（可能是 ensurepip 缺失或其他原因）；尝试 virtualenv 兜底
         shutil.rmtree(vp, ignore_errors=True)
-        vcmd: Optional[List[str]] = None
-        if shutil.which("virtualenv"):
-            vcmd = ["virtualenv", "-p", sys.executable, *vargs, str(vp)]
-        else:
-            probe = subprocess.run([sys.executable, "-m", "virtualenv", "--version"], capture_output=True, text=True)
-            if probe.returncode == 0:
-                vcmd = [sys.executable, "-m", "virtualenv", "-p", sys.executable, *vargs, str(vp)]
+        vcmd = _find_virtualenv_cmd(vp, vargs)
         if not vcmd:
             raise PackError(
                 "创建 venv 失败：缺少 ensurepip/python3-venv。"
@@ -314,7 +335,7 @@ def _install_pack(m: Dict[str, Any], args: argparse.Namespace, env: Dict[str, An
         vargs = m.get("venv_args") or []
         if not vp.exists() or not venv_has_python(vp):
             if vp.exists():
-                print(f"venv 目录不完整（解释器缺失），删除后重建：{vp}", file=sys.stderr)
+                print(f"检测到上次会话残留的 venv（解释器缺失），自动删除并重建：{vp}", file=sys.stderr)
                 shutil.rmtree(vp, ignore_errors=True)
             _create_venv(vp, vargs)
         pip_probe = subprocess.run([str(vp / "bin" / "python"), "-m", "pip", "--version"], capture_output=True, text=True)
@@ -340,7 +361,8 @@ def _install_pack(m: Dict[str, Any], args: argparse.Namespace, env: Dict[str, An
     marker = {
         "id": pid, "version": m.get("version"), "name": m.get("name"),
         "installed_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "venv": str(vp) if vp else None,
-        "manual_pending": bool(m.get("manual_steps") or m.get("external")),
+        "manual_pending": bool((m.get("manual_steps") or m.get("external")) and m.get("manual_steps_blocking", True)),
+        "manual_steps_blocking": bool(m.get("manual_steps_blocking", True)),
         "manual_steps": m.get("manual_steps") or [], "external": m.get("external") or [],
         "skipped_apt": bool(args.skip_apt), "skipped_pip": bool(args.skip_pip),
         "notes": m.get("notes", ""),
@@ -399,7 +421,7 @@ def cmd_install(args: argparse.Namespace) -> int:
     for mk in installed:
         print(f"- {mk['id']}: venv={mk['venv']} manual_pending={mk['manual_pending']}")
         if mk["manual_pending"]:
-            print("  还有手工步骤，见 marker 或 `packctl status`。")
+            print("  还有需要人工执行/确认的步骤，见 marker 或 `packctl status`。")
     print(f"marker 目录：{MARKER_DIR}")
     return 0
 

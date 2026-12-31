@@ -24,7 +24,7 @@ case "$(uname -m)" in
 esac
 URL="${CLOUDFLARED_URL:-https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-${ARCH}}"
 info "下载 cloudflared：$URL"
-curl -fL --retry 3 --retry-delay 2 -o "$BIN.tmp" "$URL"
+curl -fL --no-progress-meter --retry 3 --retry-delay 2 -o "$BIN.tmp" "$URL"
 chmod +x "$BIN.tmp"
 mv "$BIN.tmp" "$BIN"
 "$BIN" --version

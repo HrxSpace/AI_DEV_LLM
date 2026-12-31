@@ -413,7 +413,8 @@ Ubuntu 单机（单用户）
 | `system_packages` | apt 包 |
 | `pip_groups` | 每组 `{index_url?, packages[]}`；用于 CUDA/CPU 分源安装 |
 | `external` | `{name,url,dest,note}`；只登记，不自动 clone |
-| `manual_steps` | 手工步骤；写入 marker |
+| `manual_steps` | 手工步骤/人工说明；写入 marker |
+| `manual_steps_blocking` | 是否把 `manual_steps` 计为待办（默认 `true`）；`train-kaggle` 的 T4/Kaggle 提示设为 `false`，仅展示、不阻塞 |
 | `size_gb` | 下载/占用估算 |
 | `gpu_required` | 是否要求 NVIDIA GPU |
 | `arch` | 适用架构（如 x86_64/aarch64） |
@@ -444,9 +445,9 @@ core
 ### 5.4 状态与 marker
 
 - 位置：`$EDGE_WORKBENCH_HOME/packs/<id>.json`。
-- 内容：id/version/installed_at/venv/manual_pending/manual_steps/external/skipped_apt/skipped_pip/notes。
+- 内容：id/version/installed_at/venv/manual_pending/manual_steps_blocking/manual_steps/external/skipped_apt/skipped_pip/notes。
 - `status` 查看；`uninstall --execute --yes` 移除 marker；`--purge-venv` 才删除 venv（默认保留，防误删）。
-- 注意：`manual_pending=true` 不代表所有手工步骤已完成；安装后请按 marker 的 `manual_steps` 执行并记录。
+- 注意：`manual_pending=true` 表示存在需要人工执行/确认的步骤；纯提示型说明（`manual_steps_blocking: false`，如 `train-kaggle` 的 T4 注意事项）仍写入 `manual_steps`，但不计为待办。安装后请按 marker 的 `manual_steps` 查看并记录。
 
 ### 5.5 命令与安全
 

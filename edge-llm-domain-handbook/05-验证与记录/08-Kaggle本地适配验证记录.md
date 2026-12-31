@@ -2,7 +2,7 @@
 
 > 日期：2026-12-30（2026-12-31 更新）　|　对象：`03-示例工程/ubuntu-workbench` 的 Kaggle 本地优先适配
 > 对应文档：`02-实战手册/15-Kaggle双T4开发与Cloudflare发布.md`
-> 原则：只记录实际执行过的命令与结果；Kaggle `check_kaggle.sh`、Named Tunnel、TrainBench 页面已跑通，FP16+SDPA 训练仍在排查。
+> 原则：只记录实际执行过的命令与结果；Kaggle `check_kaggle.sh`、Named Tunnel、TrainBench 页面已跑通；torchao/GradScaler 补丁已应用，FP16+SDPA 训练待重跑验证；Cloudflare Access 未配置。
 
 ---
 
@@ -93,6 +93,7 @@ cloudflared 未安装；/kaggle/temp 不存在
 - **训练启动失败：torchao 版本冲突**：TrainBench 启动 Qwen3.5-2B-Base LoRA 时，模型（`sdpa`）与数据集 `swift/self-cognition`（108 条）均加载成功，但在 `get_peft_model` 阶段报 `ImportError: Found an incompatible version of torchao. Found version 0.10.0, but only versions above 0.16.0 are supported`。根因：Kaggle 系统预装 torchao 0.10.0，`train-kaggle` 以 `--system-site-packages` 复用它；PEFT 0.21.2 的 `is_torchao_available()` 对低于 0.16.0 的已安装版本直接抛错，而 `dispatch_torchao` 在每次 LoRA 注入时都会调用。处理：在 venv 内安装 `torchao>=0.16,<0.19`（PyPI 最新 0.18.0，纯 Python，支持 torch>=2.11；Kaggle torch 2.11.0+cu130 匹配），覆盖系统包而不卸载系统 torchao；清单版本升到 `2026-12-r3`。
 - **T4 dtype 仍为 bfloat16**：同一训练日志显示 `Setting torch_dtype: torch.bfloat16`，因为 TrainBench「精度（torch_dtype）」字段留空，ms-swift 默认 bfloat16。T4 应填 `float16`；`attn_implementation` 已解析为 `sdpa`，无需修改。
 - **torchao 修复后进入 FP16 训练，但卡在 GradScaler 初始化**：用户把「精度」改为 `float16` 后，LoRA 注入、前向/反向均已通过，第一个优化步在 `twinkle/model/transformers/transformers.py` 的 `set_grad_scaler` 报 `AttributeError: 'NoneType' object has no attribute 'copy'`。根因：当前 `dev-swift-v5` 的 `swift/dev/builder/model.py` 只传 `mixed_precision='fp16'`，未传 `grad_scaler_config`；twinkle 的 `set_grad_scaler` 默认参数为 `None`，却直接执行 `self.grad_scaler_config.copy()`。处理：新增 `scripts/kaggle/patch_train_kaggle_runtime.sh`，由 bootstrap 自动执行，把该行改为 `(self.grad_scaler_config or {}).copy()`；不改代码的临时绕过是在 TrainBench「附加参数」中加入 `--model_kwargs '{"grad_scaler_config":{}}'`。补丁逻辑已在本地用 twinkle 源文件验证（替换、幂等、`py_compile` 通过）。
+- **Bootstrap 日志降噪与健壮性（2026-12-31）**：会话重置后重新 bootstrap，出现 ensurepip 失败、`sitecustomize` 缺少 `wrapt`、virtualenv 不在 PATH、`bigframes` 与 `rich 15.0.0` 冲突、npm 更新提示、cloudflared 重新下载等噪音。已改进：`packctl` 检测到 ensurepip 缺失时直接用 virtualenv，不再先失败一次；bootstrap 导出 `~/.local/bin`、pip 加 `--no-warn-script-location`、npm 关闭 update-notifier/fund/audit、curl 加 `--no-progress-meter`；`start_cloudflared.sh` 等待 `Registered tunnel connection`；`train-kaggle` 设置 `manual_steps_blocking: false`，T4 注意事项不再显示为待办；启动/结束时强化 Access 警告。`sitecustomize` 的 wrapt 报错是 Kaggle 系统镜像噪音，可忽略；`bigframes`/`rich` 是系统包与 venv 内 `textual 8.2.8`（要求 `rich>=14.2.0`）的冲突，训练不使用 `bigframes`，不能靠 pin `rich<14` 消除。
 
 ---
 
@@ -107,6 +108,7 @@ python packs/packctl.py plan --packs core,advisor,train-kaggle --json
 
 - 12 个 manifest 均可加载；`train-kaggle` 的 `venv_args` 为 `["--system-site-packages"]`；
 - plan 预览：`python3 -m venv --system-site-packages .../venvs/train-kaggle`；
+- `train-kaggle` 设置 `manual_steps_blocking: false`，8 条 T4/Kaggle 注意事项仍展示但不计入 `manual_pending`；`packctl` 在 ensurepip 缺失时直接使用 virtualenv；
 - `train-kaggle` 不包含 torch CUDA wheel，pip 组为 ms-swift/twinkle/transformers/accelerate/peft/datasets/deepspeed/torchao；
 - Windows 上正确提示“非 Ubuntu”“需要 NVIDIA GPU”；
 - **已验证（2026-12-31）**：Kaggle 上 `train-kaggle` 已实际安装（ms-swift 5.0.0.dev0 + twinkle 1.0.0.dev0）；`--system-site-packages` 复用系统 torch 2.11.0+cu130 可用。

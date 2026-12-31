@@ -265,8 +265,8 @@ curl -s -X POST http://127.0.0.1:8765/api/recommend \
 ### 尚未验证（必须明确）
 
 - **本机 GPU 训练**：`train-cuda` 的 CUDA wheel、ms-swift 5 安装、Qwen3.5-4B LoRA 实跑，未在 GPU 机器执行；
-- **Kaggle 2×T4**：`check_kaggle.sh`、core/advisor/train-kaggle 安装、Advisor 8765 与 TrainBench 3000 启动已由用户跑通（ms-swift 5.0.0.dev0/twinkle 从 git `dev-swift-v5`）；TrainBench 页面与 Named Tunnel `workbench.wnf.asia` 已跑通；Qwen3.5-2B-Base LoRA 已加载模型/数据集、完成 LoRA 注入与前向/反向，当前卡在 FP16 的 GradScaler 初始化（`grad_scaler_config=None`），已加 `patch_train_kaggle_runtime.sh`，待重试；4B FP16+SDPA 训练、双卡 9B、GGUF 导出未验证；
-- **Cloudflare Tunnel/Access**：Named Tunnel 已在 Kaggle 出站网络验证；Access 未配置，当前公网可访问；Quick Tunnel 端到端未确认；
+- **Kaggle 2×T4**：`check_kaggle.sh`、core/advisor/train-kaggle 安装、Advisor 8765 与 TrainBench 3000 启动已由用户跑通（ms-swift 5.0.0.dev0/twinkle 从 git `dev-swift-v5`）；TrainBench 页面与 Named Tunnel `workbench.wnf.asia` 已跑通；bootstrap r3 已安装 torchao 0.18.0 并应用 twinkle GradScaler 补丁；Qwen3.5-2B-Base LoRA 已完成 LoRA 注入与前向/反向，待重跑确认完整训练；4B FP16+SDPA 训练、双卡 9B、GGUF 导出未验证；
+- **Cloudflare Tunnel/Access**：Named Tunnel 已在 Kaggle 出站网络验证；⚠️ Access 未配置，当前 `workbench.wnf.asia` 公网可直接访问 TrainBench，应优先配置 Access；Quick Tunnel 端到端未确认；
 - **TrainBench**：Kaggle 上 Node/TrainBench 安装、启动与页面已跑通；训练任务待跑通，导出/部署页面尚未验证；
 - **systemd 单元**：未在真实登录会话中 `enable --start`；
 - **Docker 构建**：Advisor Dockerfile/Compose 未实际构建；TrainBench GPU Docker 方案仅为文档；

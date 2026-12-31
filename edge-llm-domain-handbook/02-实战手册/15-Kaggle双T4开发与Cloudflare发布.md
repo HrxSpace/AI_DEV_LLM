@@ -185,13 +185,13 @@ bash scripts/kaggle/bootstrap.sh --tunnel none
 `bootstrap.sh` 做：
 
 - `check_kaggle.sh`（可用 `--skip-check` 跳过）；
-- 若 `ensurepip` 不可用且没有 `virtualenv`，尝试用 `python3 -m pip install --user --break-system-packages virtualenv` 安装兜底；仍失败则需先 `apt-get install python3-venv`；
+- 若 `ensurepip` 不可用且没有 `virtualenv`，尝试用 `python3 -m pip install --user --break-system-packages virtualenv` 安装兜底；仍失败则需先 `apt-get install python3-venv`；新版 `packctl` 检测到 `ensurepip` 缺失时会直接用 `virtualenv`，不再先失败一次；
 - `packctl install --packs core,advisor,train-kaggle --execute --yes --skip-apt`；
 - `train-kaggle` 从 GitHub `dev-swift-v5` 安装 **ms-swift 5 / twinkle-kit / twinkle-client**（PyPI 目前只有 ms-swift 4.6.2，TrainBench 会报 “too old”），并在 venv 内安装 `torchao>=0.16,<0.19` 覆盖 Kaggle 系统预装的 0.10.0（PEFT 0.21.2 要求）；清单版本 `2026-12-r3`，升级时会清理旧 venv 重建；
 - 运行 `patch_train_kaggle_runtime.sh`：确保 torchao 已生效，并给 twinkle 的 `set_grad_scaler` 打 `None` 兜底补丁（当前 `dev-swift-v5` 在 FP16 下会报 `'NoneType' object has no attribute 'copy'`）；
 - 运行 `patch_trainbench_vite.sh`：设置 `optimizeDeps.noDiscovery: true` 并显式列出外部依赖（`debug`、`extend`、`react-dom/client`、`use-sync-external-store/shim/with-selector`、`react-router-dom`、`react-markdown`、`@xyflow/react` 等），避免 Vite 预打包 `@/` 内部模块导致 `useT 必须在 LocaleProvider 里用`，以及 CJS 依赖缺 default export 导致页面空白；
 - 如无 Node，下载 Node 22 用户级 tarball 到 `$EDGE_HOME/node`；
-- `npm install -g --prefix $EDGE_HOME/npm @modelscope/trainbench`；
+- `npm install -g --prefix $EDGE_HOME/npm @modelscope/trainbench`（关闭 update-notifier/fund/audit，减少日志噪音）；
 - 启动 Advisor（127.0.0.1:8765）和 TrainBench（127.0.0.1:3000）；
 - 日志在 `$EDGE_HOME/state/logs`，PID 在 `$EDGE_HOME/state/pids`。
 
@@ -305,6 +305,8 @@ TUNNEL_MODE=named bash scripts/kaggle/bootstrap.sh \
 - 如果 Cloudflare Access 登录后 TrainBench 的 WebSocket/HMR 异常，可先只用 Advisor，或检查 Access 对 WebSocket 的支持；生产可改用静态构建/反向代理；
 - **不要在没有 Access 的情况下暴露 TrainBench**：它能执行任务/访问数据/调用模型，风险高于普通聊天页。
 
+> ⚠️ 截至 2026-12-31，`workbench.wnf.asia` 已通过 Named Tunnel 公网可达，但 **Cloudflare Access 尚未配置**：未登录也能直接打开 Train 页。请先按上面第 4 步配置 Access，再用无痕窗口验证访问应跳转到 Cloudflare Access 登录页；配置前不要长期保持隧道开启。
+
 ### 6.4 本地验证 Cloudflare 链路（可选）
 
 本地 WSL 上也可以安装 `cloudflared`，用 Quick Tunnel 映射本地 Advisor/TrainBench，验证出站隧道和 Host 允许；这不能替代 Kaggle 的网络验证（Kaggle 出站策略可能不同）。Named Tunnel + Access 需要你的域名/账号，建议在有域名后单独验证。
@@ -337,6 +339,21 @@ TUNNEL_MODE=named bash scripts/kaggle/bootstrap.sh \
 ---
 
 ## 8. 常见问题
+
+### 8.1 Bootstrap 日志里的正常噪音
+
+以下内容在 Kaggle 上出现时通常**不代表安装失败**：
+
+- `Error: Command '[... ensurepip ...]' returned non-zero exit status 1`：Kaggle 系统 Python 缺少 `ensurepip`。旧版 `packctl` 会先尝试 `venv` 再兜底 `virtualenv`，所以会看到这条；新版已改为检测到 `ensurepip` 缺失时直接用 `virtualenv`，不再先失败一次。
+- `Error in sitecustomize; ... No module named 'wrapt'`：Kaggle 系统镜像的 `sitecustomize` 依赖 `wrapt` 但未预装，只影响系统 Python 启动提示，不影响 venv 和训练。可忽略；如想消除，可在 Kaggle 执行 `python3 -m pip install --user --break-system-packages wrapt`。
+- `WARNING: The script virtualenv is installed in '/root/.local/bin' which is not on PATH`：pip 的脚本位置提示。新版 bootstrap 已把 `~/.local/bin` 加入 `PATH` 并加 `--no-warn-script-location`。
+- `venv 目录不完整（解释器缺失），删除后重建`：上次会话残留的半成品 venv；`packctl` 会自动删除并重建。新版提示为“检测到上次会话残留的 venv……自动删除并重建”。
+- `bigframes ... requires rich<14,>=12.4.4, but you have rich 15.0.0`：Kaggle 系统 `bigframes` 与 venv 内 `textual -> rich 15` 的依赖冲突；训练不使用 `bigframes`，不阻塞。不要为了这条把 `rich` 钉到 `<14`——`textual 8.2.8` 要求 `rich>=14.2.0`。`google-cloud-bigquery-storage` 缺失同理。
+- `npm notice New major version of npm available` / `packages are looking for funding`：npm 提示。新版 bootstrap 已关闭 update-notifier/fund/audit。
+- `cloudflared` 重新下载约 38MB：会话重置后 `$EDGE_HOME/bin/cloudflared` 丢失时才会重新下载；已存在会直接跳过。新版已加 `--no-progress-meter`，不再刷进度条。
+- `train-kaggle ... manual_pending=True`：旧版把 T4/Kaggle 注意事项当作待办；新版 `train-kaggle` 设置 `manual_steps_blocking: false`，这些内容仍会显示为人工说明，但不计为待办。
+
+### 8.2 故障排查表
 
 | 现象 | 原因 | 处理 |
 | --- | --- | --- |
@@ -395,4 +412,4 @@ TUNNEL_MODE=named bash scripts/kaggle/bootstrap.sh \
 
 ---
 
-> **边界声明**：本文的 Kaggle 双 T4、Cloudflare Tunnel/Access 步骤是本地优先适配后的操作手册；截至 2026-12-30，本地验证了脚本语法、Advisor T4 规则、bootstrap 干跑和 Advisor 启动/停止；用户已在 Kaggle 上跑通 `check_kaggle.sh`（2×T4、Python 3.13、torch 2.11+cu130，0 失败/3 警告）、core/advisor/train-kaggle 安装，以及 **Advisor 8765 + TrainBench 3000 启动**（ms-swift 5/twinkle 从 git `dev-swift-v5` 安装）；**FP16+SDPA 训练、GGUF 导出与 Cloudflare 隧道仍待验证**。后续结果请写回 `05-验证与记录/08-Kaggle本地适配验证记录.md`。
+> **边界声明**：本文的 Kaggle 双 T4、Cloudflare Tunnel/Access 步骤是本地优先适配后的操作手册；截至 2026-12-31，本地验证了脚本语法、Advisor T4 规则、bootstrap 干跑、Advisor 启动/停止和运行时补丁；用户已在 Kaggle 上跑通 `check_kaggle.sh`（2×T4、Python 3.13、torch 2.11+cu130，0 失败/3 警告）、core/advisor/train-kaggle 安装、**Advisor 8765 + TrainBench 3000 启动**、Named Tunnel `workbench.wnf.asia` 与 TrainBench 页面（ms-swift 5/twinkle 从 git `dev-swift-v5` 安装）。Qwen3.5-2B-Base FP16 LoRA 已完成 LoRA 注入与前向/反向，torchao 与 twinkle GradScaler 补丁已应用，待重跑确认完整训练；**4B FP16+SDPA 训练、GGUF 导出与 Cloudflare Access 仍待验证**。后续结果请写回 `05-验证与记录/08-Kaggle本地适配验证记录.md`。
