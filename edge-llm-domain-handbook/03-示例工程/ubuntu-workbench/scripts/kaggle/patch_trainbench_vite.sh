@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# TrainBench/Vite 兼容补丁：把浏览器依赖链中的 CJS 包加入 optimizeDeps.include。
-# 背景：react-markdown -> micromark/unified 引入 debug/extend；react-router 引入
-# use-sync-external-store；某些 npm 全局安装布局下 Vite 未预打包，页面 200 但空白。
+# TrainBench/Vite 兼容补丁。
+# 1) 只预打包明确列出的外部依赖，避免把 @/ 内部源码模块也打包（会导致 LocaleProvider 等 Context 出现两份）。
+# 2) 显式预打包 react-markdown / react-router / xyflow 链中的 CJS 依赖，避免页面 200 但空白。
 # 补丁可重复执行。
 set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -24,33 +24,49 @@ from pathlib import Path
 p = Path(sys.argv[1])
 s = p.read_text(encoding='utf-8')
 need = [
-    "debug",
-    "extend",
+    "react",
+    "react-dom",
     "react-dom/client",
-    "use-sync-external-store/shim/with-selector",
+    "react/jsx-runtime",
+    "react/jsx-dev-runtime",
     "react-router-dom",
     "react-markdown",
     "@xyflow/react",
+    "@lobehub/icons-static-svg",
+    "class-variance-authority",
+    "clsx",
+    "gpt-tokenizer",
+    "lucide-react",
+    "next-themes",
+    "radix-ui",
+    "sonner",
+    "tailwind-merge",
+    "yaml",
+    "debug",
+    "extend",
+    "use-sync-external-store/shim/with-selector",
 ]
-need_literal = "[" + ", ".join("'" + x + "'" for x in need) + "]"
+need_literal = "[\n" + "".join("      '" + x + "',\n" for x in need) + "    ]"
+block = "optimizeDeps: {\n    noDiscovery: true,\n    include: " + need_literal + ",\n  }"
 needle = "export default defineConfig({"
 
 if "optimizeDeps" not in s:
     if needle not in s:
         raise SystemExit(f"未找到 defineConfig 锚点：{p}")
-    s = s.replace(needle, needle + "\n  optimizeDeps: { include: " + need_literal + " },", 1)
+    s = s.replace(needle, needle + "\n  " + block + ",", 1)
     p.write_text(s, encoding='utf-8')
-    print("patched optimizeDeps:", p)
+    print("patched optimizeDeps (noDiscovery):", p)
 else:
-    new_s, n = re.subn(r"(include\s*:\s*)\[[^\]]*\]", lambda m: m.group(1) + need_literal, s, count=1, flags=re.S)
+    # 替换整个 optimizeDeps 对象（该对象只包含 include/noDiscovery）
+    new_s, n = re.subn(r"optimizeDeps\s*:\s*\{[^{}]*\}", block, s, count=1, flags=re.S)
     if n == 0:
-        print("已有 optimizeDeps 但未找到 include 数组，请手工确认：", p)
+        print("已有 optimizeDeps 但无法安全替换，请手工确认：", p)
         raise SystemExit(0)
     if new_s != s:
         p.write_text(new_s, encoding='utf-8')
-        print("patched optimizeDeps include:", p)
+        print("patched optimizeDeps (noDiscovery):", p)
     else:
-        print("optimizeDeps already has required entries:", p)
+        print("optimizeDeps already configured:", p)
 PY
   patched=1
 done
