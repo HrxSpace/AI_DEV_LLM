@@ -1,8 +1,8 @@
 # Kaggle 本地适配验证记录（T4 / Cloudflare / Git）
 
-> 日期：2026-12-30　|　对象：`03-示例工程/ubuntu-workbench` 的 Kaggle 本地优先适配
+> 日期：2026-12-30（2026-12-31 更新）　|　对象：`03-示例工程/ubuntu-workbench` 的 Kaggle 本地优先适配
 > 对应文档：`02-实战手册/15-Kaggle双T4开发与Cloudflare发布.md`
-> 原则：只记录实际执行过的命令与结果；Kaggle `check_kaggle.sh` 已执行，训练与 Cloudflare 实机验证仍待完成。
+> 原则：只记录实际执行过的命令与结果；Kaggle `check_kaggle.sh`、Named Tunnel、TrainBench 页面已跑通，FP16+SDPA 训练仍在排查。
 
 ---
 
@@ -89,6 +89,9 @@ cloudflared 未安装；/kaggle/temp 不存在
 - **共享 venv 的依赖补装**：`core` 重建后，`advisor` 共用同一 venv 但 marker 仍显示已安装；`packctl` 现在对 `core` 检查 `import yaml`、`advisor` 检查 `import fastapi`、训练包检查 `import swift`，关键依赖缺失时自动补装，并支持共享 venv 重建时连带重装。
 - **`CF_TUNNEL_TOKEN` 无效**：用户把 Cloudflare 页面复制的整条 `cloudflared.exe service install ...` 命令贴进了 Secret；Secret 应只保留 `eyJ...` 开头的 token 本身。`start_cloudflared.sh` 已增加格式校验（`eyJ` 前缀、无空格/换行）。
 - 用户遇到的 `bash: .../bootstrap.sh --dry-run --tunnel none: No such file or directory` 是 shell 引号问题：`bash "脚本路径 --参数"` 会把参数当文件名；应写成 `bash "脚本路径" --dry-run --tunnel none`，或用 `%%bash` + `cd` 后执行 `bash scripts/kaggle/bootstrap.sh --dry-run --tunnel none`。
+- **Named Tunnel 与 TrainBench 页面已跑通（2026-12-31）**：`workbench.wnf.asia` 可访问；Vite 依赖预打包/`noDiscovery`/图标包修复后，TrainBench 页面正常渲染，训练任务可提交。Cloudflare Access 仍未配置，当前为公网可访问。
+- **训练启动失败：torchao 版本冲突**：TrainBench 启动 Qwen3.5-2B-Base LoRA 时，模型（`sdpa`）与数据集 `swift/self-cognition`（108 条）均加载成功，但在 `get_peft_model` 阶段报 `ImportError: Found an incompatible version of torchao. Found version 0.10.0, but only versions above 0.16.0 are supported`。根因：Kaggle 系统预装 torchao 0.10.0，`train-kaggle` 以 `--system-site-packages` 复用它；PEFT 0.21.2 的 `is_torchao_available()` 对低于 0.16.0 的已安装版本直接抛错，而 `dispatch_torchao` 在每次 LoRA 注入时都会调用。处理：在 venv 内安装 `torchao>=0.16,<0.19`（PyPI 最新 0.18.0，纯 Python，支持 torch>=2.11；Kaggle torch 2.11.0+cu130 匹配），覆盖系统包而不卸载系统 torchao；清单版本升到 `2026-12-r3`。
+- **T4 dtype 仍为 bfloat16**：同一训练日志显示 `Setting torch_dtype: torch.bfloat16`，因为 TrainBench「精度（torch_dtype）」字段留空，ms-swift 默认 bfloat16。T4 应填 `float16`；`attn_implementation` 已解析为 `sdpa`，无需修改。
 
 ---
 
@@ -103,9 +106,10 @@ python packs/packctl.py plan --packs core,advisor,train-kaggle --json
 
 - 12 个 manifest 均可加载；`train-kaggle` 的 `venv_args` 为 `["--system-site-packages"]`；
 - plan 预览：`python3 -m venv --system-site-packages .../venvs/train-kaggle`；
-- `train-kaggle` 不包含 torch CUDA wheel，pip 组为 ms-swift/twinkle/transformers/accelerate/peft/datasets/deepspeed；
+- `train-kaggle` 不包含 torch CUDA wheel，pip 组为 ms-swift/twinkle/transformers/accelerate/peft/datasets/deepspeed/torchao；
 - Windows 上正确提示“非 Ubuntu”“需要 NVIDIA GPU”；
-- **未验证**：在 Kaggle 上实际安装 `train-kaggle`、系统 torch 是否满足 ms-swift、双卡 9B。
+- **已验证（2026-12-31）**：Kaggle 上 `train-kaggle` 已实际安装（ms-swift 5.0.0.dev0 + twinkle 1.0.0.dev0）；`--system-site-packages` 复用系统 torch 2.11.0+cu130 可用。
+- **未验证**：双卡 9B；以及 PEFT 0.21.2 与 transformers 5.20.2 / ms-swift 5 的完整训练链路（torchao 修复后继续）。
 
 ---
 
@@ -153,13 +157,12 @@ for f in scripts/*.sh scripts/kaggle/*.sh; do bash -n "$f"; done
 
 ## 6. 未验证边界（汇总）
 
-- Kaggle 上 `train-kaggle` 正确版本（ms-swift 5 dev）已安装；后续 FP16+SDPA 训练尚未执行；
-- `train-kaggle` 在 Kaggle 上的实际安装（系统 torch 复用）；
+- Kaggle 上 `train-kaggle` 正确版本（ms-swift 5 dev）已安装，但 PEFT/torchao 修复后的 FP16+SDPA 训练尚未跑通；
 - ms-swift FP16 + SDPA 的 4B LoRA 训练、显存/NaN/OOM；
 - 2×T4 双卡 9B（DeepSpeed/FSDP）；
-- TrainBench 任务页操作、训练任务、导出/部署（容器内启动已通过）；
+- TrainBench 任务页操作、训练任务、导出/部署（页面已通过；训练仍待跑通）；
 - GGUF 转换/量化/llama.cpp CUDA；
-- Cloudflare Quick Tunnel 端到端可达性、Named Tunnel、Access；
+- Cloudflare Quick Tunnel 端到端可达性；Named Tunnel 已跑通，Access 未配置；
 - Kaggle 上的 Git 认证与 push；
 - 本地无 GPU，不能替代 T4 实测。
 

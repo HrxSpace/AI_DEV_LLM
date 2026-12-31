@@ -187,8 +187,8 @@ bash scripts/kaggle/bootstrap.sh --tunnel none
 - `check_kaggle.sh`（可用 `--skip-check` 跳过）；
 - 若 `ensurepip` 不可用且没有 `virtualenv`，尝试用 `python3 -m pip install --user --break-system-packages virtualenv` 安装兜底；仍失败则需先 `apt-get install python3-venv`；
 - `packctl install --packs core,advisor,train-kaggle --execute --yes --skip-apt`；
-- `train-kaggle` 从 GitHub `dev-swift-v5` 安装 **ms-swift 5 / twinkle-kit / twinkle-client**（PyPI 目前只有 ms-swift 4.6.2，TrainBench 会报 “too old”）；清单版本 `2026-12-r2`，升级时会清理旧 venv 重建；
-- 运行 `patch_trainbench_vite.sh`：把 `debug` 加入 Vite `optimizeDeps.include`，避免 `react-markdown -> micromark -> debug` 导致页面 200 但空白（`debug/src/browser.js` 没有 default export）；
+- `train-kaggle` 从 GitHub `dev-swift-v5` 安装 **ms-swift 5 / twinkle-kit / twinkle-client**（PyPI 目前只有 ms-swift 4.6.2，TrainBench 会报 “too old”），并在 venv 内安装 `torchao>=0.16,<0.19` 覆盖 Kaggle 系统预装的 0.10.0（PEFT 0.21.2 要求）；清单版本 `2026-12-r3`，升级时会清理旧 venv 重建；
+- 运行 `patch_trainbench_vite.sh`：设置 `optimizeDeps.noDiscovery: true` 并显式列出外部依赖（`debug`、`extend`、`react-dom/client`、`use-sync-external-store/shim/with-selector`、`react-router-dom`、`react-markdown`、`@xyflow/react` 等），避免 Vite 预打包 `@/` 内部模块导致 `useT 必须在 LocaleProvider 里用`，以及 CJS 依赖缺 default export 导致页面空白；
 - 如无 Node，下载 Node 22 用户级 tarball 到 `$EDGE_HOME/node`；
 - `npm install -g --prefix $EDGE_HOME/npm @modelscope/trainbench`；
 - 启动 Advisor（127.0.0.1:8765）和 TrainBench（127.0.0.1:3000）；
@@ -207,7 +207,7 @@ curl -s -X POST http://127.0.0.1:8765/api/recommend \
 
 ### 5.4 T4 训练（Qwen3.5-4B FP16 LoRA）
 
-**TrainBench 页面**：Train 页 → 模型 `Qwen/Qwen3.5-4B` → LoRA → 数据集 → 选择 GPU → 提交；注意把 dtype/attn 改为 **FP16 + SDPA/eager**（若页面暴露该参数）；先单卡跑通，再试双卡。
+**TrainBench 页面**：Train 页 → 模型 `Qwen/Qwen3.5-4B` → LoRA → 数据集 → **在「序列与模板」组把「精度」填成 `float16`**（该字段是文本框，留空会落到 ms-swift 默认的 `bfloat16`，T4 不要用）→ 选择 GPU → 提交；`attn_impl` 未填时 TrainBench/ms-swift 通常解析为 `sdpa`，如页面暴露该参数则明确填 `sdpa` 或 `eager`；先单卡跑通，再试双卡。
 
 **命令行等价示例**（以当前 ms-swift 参数为准；需在 `train-kaggle` venv 中运行）：
 
@@ -340,7 +340,9 @@ TUNNEL_MODE=named bash scripts/kaggle/bootstrap.sh \
 | `bf16_supported=False` 或 `True` | T4 上 False 正常；True 可能是 PyTorch 模拟 | 不要用 bf16/FA2；统一用 FP16 + SDPA/eager |
 | `flash_attention_2` 报错 | T4 不支持 | `--attn_impl sdpa` 或 `eager` |
 | `train-kaggle` 安装失败 | 系统 torch 版本/依赖冲突 | 先 `python -c "import torch"`；按 ms-swift 安装矩阵调整；不要重复装 torch |
-| TrainBench 报 `ms-swift 4.6.2 is too old (5.0+ required)` | 旧清单从 PyPI 装了 ms-swift 4.6.2 | 更新到 `train-kaggle` 清单 `2026-12-r2`（git `dev-swift-v5`）；`git pull` 后重跑 bootstrap，packctl 会清理旧 venv 并重装 |
+| TrainBench 报 `ms-swift 4.6.2 is too old (5.0+ required)` | 旧清单从 PyPI 装了 ms-swift 4.6.2 | 更新到 `train-kaggle` 清单 `2026-12-r3`（git `dev-swift-v5` + torchao）；`git pull` 后重跑 bootstrap，packctl 会清理旧 venv 并重装 |
+| 训练启动报 `ImportError: Found an incompatible version of torchao. Found version 0.10.0, but only versions above 0.16.0 are supported` | Kaggle 系统预装 `torchao 0.10.0`；`train-kaggle` 用 `--system-site-packages` 能看到它，而 PEFT 0.21.2 在 LoRA 注入时会检查 torchao 版本并直接抛错 | 在 `train-kaggle` venv 内安装 `torchao>=0.16,<0.19`（0.18.0 支持 torch 2.11）覆盖系统包：`/kaggle/working/edge-workbench/state/venvs/train-kaggle/bin/python -m pip install -U "torchao>=0.16,<0.19"`；清单 `2026-12-r3` 已包含该依赖；不要卸载系统 torchao |
+| 训练日志出现 `Setting torch_dtype: torch.bfloat16` | TrainBench 的「精度」字段留空，ms-swift 默认 bfloat16 | 在 Train 页「序列与模板」→「精度」填 `float16`；T4 不要用 bfloat16 |
 | `Provided Tunnel token is not valid` | `CF_TUNNEL_TOKEN` 被填成了整条 `cloudflared.exe service install ...` 命令，或含空格/换行 | Secret 里只保留 `eyJ...` 开头的 token 本身；不要包含命令前缀；脚本现在会做格式校验 |
 | marker 显示已安装，但启动时找不到 venv | Kaggle 会话重置后 venv 丢失、marker 残留 | 新版 `packctl` 会检测 venv 缺失并自动重装；`git pull` 后重跑 bootstrap |
 | 页面 200 但空白，控制台报 `debug/src/browser.js`、`extend/index.js`、`use-sync-external-store` 或 `react-dom/client` 没有 default export | Vite 未预打包 CJS 依赖（react-markdown 链、react-router 链、react-dom 子路径） | 运行 `bash scripts/kaggle/patch_trainbench_vite.sh`，重启 TrainBench；补丁会加入 `debug`、`extend`、`react-dom/client`、`use-sync-external-store/shim/with-selector`、`react-router-dom`、`react-markdown`、`@xyflow/react` |
