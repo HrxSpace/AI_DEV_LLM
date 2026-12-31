@@ -32,7 +32,6 @@ need = [
     "react-router-dom",
     "react-markdown",
     "@xyflow/react",
-    "@lobehub/icons-static-svg",
     "class-variance-authority",
     "clsx",
     "gpt-tokenizer",

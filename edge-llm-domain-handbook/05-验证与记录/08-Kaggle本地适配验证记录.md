@@ -82,6 +82,7 @@ cloudflared 未安装；/kaggle/temp 不存在
 - **Quick Tunnel 访问返回 403**：TrainBench 的 `TRAINBENCH_ALLOWED_HOSTS` 不是 Vite 通配符，而是“客户端 IP 或 Host 名列表”；写成 `*` 不会匹配任何 Host。已改为 Quick Tunnel 使用 `TRAINBENCH_ALLOWED_HOSTS=true`（临时允许任意 Host），Named Tunnel 使用 `WORKBENCH_HOST` 精确域名；需要重启 TrainBench 生效。
 - **页面 200 但空白**：浏览器控制台/动态 import 依次报 `debug/src/browser.js`、`extend/index.js`、`use-sync-external-store/shim/with-selector.js`、`react-dom/client.js` 没有 default export。根因是 react-markdown/react-router/react-dom 依赖链中的 CJS/子路径未被 Vite 预打包。补丁 `patch_trainbench_vite.sh` 已改为一次性确保 `debug`、`extend`、`react-dom/client`、`use-sync-external-store/shim/with-selector`、`react-router-dom`、`react-markdown`、`@xyflow/react` 都在 `optimizeDeps.include` 中；bootstrap 会自动应用，重启 TrainBench 生效。
 - **`useT 必须在 LocaleProvider 里用`**：Vite 把 `@/hooks/...`、`@/i18n/...` 等内部源码模块也预打包，导致 `LocaleProvider` 与 `useT` 拿到两份 Context。补丁改为 `optimizeDeps.noDiscovery: true`，只显式预打包外部依赖，不再预打包 `@/` 内部模块。
+- **`@lobehub/icons-static-svg` 无根入口**：把它显式加入 `optimizeDeps.include` 会导致 `Failed to resolve entry for package`；已从 include 列表移除，由源码按子路径解析。
 - **会话重置后 marker 残留、venv 丢失**：`packctl` 原逻辑只看 marker 版本，会跳过安装；已改为同时检查 venv 是否存在，缺失时自动重装。
 - **venv 目录还在但 `bin/python` 丢失**：`packctl` 进一步改为检查 venv 解释器是否可执行；目录存在但解释器缺失时会删除并重建。
 - **半成品 venv 修复验证**：WSL 中用空 `venvs/core` + marker 模拟“目录存在、解释器缺失”，`packctl install --packs core --execute --yes --skip-apt --skip-pip` 成功删除并重建 venv（`bin/python` 可执行、marker 重写）。
