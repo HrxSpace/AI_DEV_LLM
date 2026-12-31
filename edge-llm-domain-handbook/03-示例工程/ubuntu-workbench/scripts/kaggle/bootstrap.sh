@@ -59,7 +59,7 @@ if [ "$DRY_RUN" -eq 1 ]; then
   echo "+ python3 packs/packctl.py install --packs $PACKS --execute --yes --skip-apt"
   [ "$SKIP_TRAIN" -eq 1 ] || echo "+ bash $SCRIPT_DIR/patch_train_kaggle_runtime.sh"
   echo "+ (缺 Node 时) 下载 Node v$NODE_VERSION 到 $EDGE_HOME/node"
-  echo "+ NPM_CONFIG_UPDATE_NOTIFIER=false npm install -g --prefix $TRAINBENCH_NPM_PREFIX --no-fund --no-audit @modelscope/trainbench"
+  echo "+ NPM_CONFIG_UPDATE_NOTIFIER=false npm install -g --prefix $TRAINBENCH_NPM_PREFIX --no-fund --no-audit $TRAINBENCH_NPM_SPEC"
   [ "$TUNNEL_MODE" = "none" ] || echo "+ bash $SCRIPT_DIR/install_cloudflared.sh"
   echo "+ bash $SCRIPT_DIR/start_all.sh --tunnel $TUNNEL_MODE --workbench-host $WORKBENCH_HOST"
   exit 0
@@ -72,6 +72,19 @@ fi
 
 section "2. 安装能力包"
 cd "$REPO_DIR"
+# Kaggle 系统 sitecustomize 依赖 wrapt 但未预装；用户级补上，避免每次启动 Python 都打印
+# “Error in sitecustomize ... No module named 'wrapt'”。失败不阻塞（只是噪音）。
+if ! python3 -c 'import wrapt' >/dev/null 2>&1; then
+  if python3 -m pip --version >/dev/null 2>&1; then
+    info "安装用户级 wrapt（消除 Kaggle sitecustomize 的 ModuleNotFoundError 噪音）..."
+    if ! wrapt_out="$(python3 -m pip install --user --break-system-packages --no-warn-script-location wrapt 2>&1)"; then
+      wrapt_out="$(python3 -m pip install --user --no-warn-script-location wrapt 2>&1)" || {
+        warn "wrapt 安装失败（非阻塞）；sitecustomize 提示可忽略。"
+        printf '%s\n' "$wrapt_out" | tail -n 5
+      }
+    fi
+  fi
+fi
 if ! python3 -c 'import ensurepip' >/dev/null 2>&1 && ! python3 -m virtualenv --version >/dev/null 2>&1; then
   if python3 -m pip --version >/dev/null 2>&1; then
     info "ensurepip 不可用，安装用户级 virtualenv 作为兜底（Kaggle 常见）。"
@@ -112,7 +125,7 @@ fi
 if [ "${TRAINBENCH_SKIP_NPM:-0}" != "1" ]; then
   mkdir -p "$TRAINBENCH_NPM_PREFIX"
   NPM_CONFIG_UPDATE_NOTIFIER=false npm install -g --prefix "$TRAINBENCH_NPM_PREFIX" \
-    --no-fund --no-audit @modelscope/trainbench
+    --no-fund --no-audit "$TRAINBENCH_NPM_SPEC"
 fi
 if [ ! -x "$TRAINBENCH_NPM_PREFIX/bin/trainbench" ]; then
   err "未找到 $TRAINBENCH_NPM_PREFIX/bin/trainbench；npm 安装失败。"

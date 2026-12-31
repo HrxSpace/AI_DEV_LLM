@@ -113,6 +113,10 @@ if [ "$TUNNEL_MODE" != "none" ]; then
 else
   info "未启动隧道（--tunnel none）。"
 fi
+if [ "$TUNNEL_MODE" = "named" ] && [ -n "${WORKBENCH_HOST:-}" ]; then
+  sleep 2
+  bash "$SCRIPT_DIR/check_access.sh" "$WORKBENCH_HOST" || true
+fi
 
 section "日志与 PID"
 printf "logs: %s\npids: %s\n" "$LOG_DIR" "$PID_DIR"

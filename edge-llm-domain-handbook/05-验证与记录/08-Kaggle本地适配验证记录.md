@@ -94,6 +94,7 @@ cloudflared 未安装；/kaggle/temp 不存在
 - **T4 dtype 仍为 bfloat16**：同一训练日志显示 `Setting torch_dtype: torch.bfloat16`，因为 TrainBench「精度（torch_dtype）」字段留空，ms-swift 默认 bfloat16。T4 应填 `float16`；`attn_implementation` 已解析为 `sdpa`，无需修改。
 - **torchao 修复后进入 FP16 训练，但卡在 GradScaler 初始化**：用户把「精度」改为 `float16` 后，LoRA 注入、前向/反向均已通过，第一个优化步在 `twinkle/model/transformers/transformers.py` 的 `set_grad_scaler` 报 `AttributeError: 'NoneType' object has no attribute 'copy'`。根因：当前 `dev-swift-v5` 的 `swift/dev/builder/model.py` 只传 `mixed_precision='fp16'`，未传 `grad_scaler_config`；twinkle 的 `set_grad_scaler` 默认参数为 `None`，却直接执行 `self.grad_scaler_config.copy()`。处理：新增 `scripts/kaggle/patch_train_kaggle_runtime.sh`，由 bootstrap 自动执行，把该行改为 `(self.grad_scaler_config or {}).copy()`；不改代码的临时绕过是在 TrainBench「附加参数」中加入 `--model_kwargs '{"grad_scaler_config":{}}'`。补丁逻辑已在本地用 twinkle 源文件验证（替换、幂等、`py_compile` 通过）。
 - **Bootstrap 日志降噪与健壮性（2026-12-31）**：会话重置后重新 bootstrap，出现 ensurepip 失败、`sitecustomize` 缺少 `wrapt`、virtualenv 不在 PATH、`bigframes` 与 `rich 15.0.0` 冲突、npm 更新提示、cloudflared 重新下载等噪音。已改进：`packctl` 检测到 ensurepip 缺失时直接用 virtualenv，不再先失败一次；bootstrap 导出 `~/.local/bin`、pip 加 `--no-warn-script-location`、npm 关闭 update-notifier/fund/audit、curl 加 `--no-progress-meter`；`start_cloudflared.sh` 等待 `Registered tunnel connection`；`train-kaggle` 设置 `manual_steps_blocking: false`，T4 注意事项不再显示为待办；启动/结束时强化 Access 警告。`sitecustomize` 的 wrapt 报错是 Kaggle 系统镜像噪音，可忽略；`bigframes`/`rich` 是系统包与 venv 内 `textual 8.2.8`（要求 `rich>=14.2.0`）的冲突，训练不使用 `bigframes`，不能靠 pin `rich<14` 消除。
+- **版本锁定与 Access 自检（2026-12-31）**：`train-kaggle` 清单升到 `2026-12-r4`，固定 twinkle `b7262bb`、ms-swift `e3d7b81`、`qwen_vl_utils==0.0.14`、`deepspeed==0.20.4`、`torchao==0.18.0`；TrainBench 固定 `@modelscope/trainbench@0.0.1-dev1`；cloudflared 固定 `2026.12.2`。新增 `scripts/kaggle/check_access.sh`，并在 `start_all.sh` 启动 Named Tunnel 后自动检查；对 `workbench.wnf.asia` 实测为 `HTTP 200`、无 Access 跳转，确认当前公网可直接访问。bootstrap 还会在缺失时安装用户级 `wrapt`，消除 `sitecustomize` 噪音。
 
 ---
 
@@ -109,7 +110,7 @@ python packs/packctl.py plan --packs core,advisor,train-kaggle --json
 - 12 个 manifest 均可加载；`train-kaggle` 的 `venv_args` 为 `["--system-site-packages"]`；
 - plan 预览：`python3 -m venv --system-site-packages .../venvs/train-kaggle`；
 - `train-kaggle` 设置 `manual_steps_blocking: false`，8 条 T4/Kaggle 注意事项仍展示但不计入 `manual_pending`；`packctl` 在 ensurepip 缺失时直接使用 virtualenv；
-- `train-kaggle` 不包含 torch CUDA wheel，pip 组为 ms-swift/twinkle/transformers/accelerate/peft/datasets/deepspeed/torchao；
+- `train-kaggle` 不包含 torch CUDA wheel；清单 r4 的 pip 组固定 twinkle `b7262bb`、ms-swift `e3d7b81`、`qwen_vl_utils==0.0.14`、`deepspeed==0.20.4`、`torchao==0.18.0`；
 - Windows 上正确提示“非 Ubuntu”“需要 NVIDIA GPU”；
 - **已验证（2026-12-31）**：Kaggle 上 `train-kaggle` 已实际安装（ms-swift 5.0.0.dev0 + twinkle 1.0.0.dev0）；`--system-site-packages` 复用系统 torch 2.11.0+cu130 可用。
 - **未验证**：双卡 9B；以及 PEFT 0.21.2 与 transformers 5.20.2 / ms-swift 5 的完整训练链路（torchao + GradScaler 修复后继续）。
@@ -124,7 +125,7 @@ python packs/packctl.py plan --packs core,advisor,train-kaggle --json
 for f in scripts/*.sh scripts/kaggle/*.sh; do bash -n "$f"; done
 ```
 
-结果：全部通过（含 `bootstrap.sh`、`check_kaggle.sh`、`install_cloudflared.sh`、`start_cloudflared.sh`、`start_all.sh`、`stop_all.sh`）。
+结果：全部通过（含 `bootstrap.sh`、`check_kaggle.sh`、`install_cloudflared.sh`、`start_cloudflared.sh`、`check_access.sh`、`start_all.sh`、`stop_all.sh`）。
 
 ### 4.2 干跑与启动
 
@@ -142,9 +143,18 @@ for f in scripts/*.sh scripts/kaggle/*.sh; do bash -n "$f"; done
   - 进程存活、PID 文件写入；
   - 6 秒内对新 URL 做 curl 时 DNS 尚未解析（`Could not resolve host`），Quick Tunnel 提示“可能需要一些时间才能可达”；
   - **因此 Quick Tunnel 只记为“部分验证”**：URL 创建/进程/脚本链路通过，端到端 HTTPS 可达性未确认；
-- **未验证**：Named Tunnel、Cloudflare Access、TrainBench Host 允许、Kaggle 出站网络、Access 登录循环。
+- **已验证（2026-12-31）**：Named Tunnel 在 Kaggle 上启动并连接；`workbench.wnf.asia` 可访问；TrainBench Host 允许通过 `TRAINBENCH_ALLOWED_HOSTS` 生效。
+- **未验证/待处理**：Cloudflare Access 未配置（`check_access.sh` 返回 HTTP 200，公网可直接访问）；Access 登录循环未验证。
 
 > 说明：Cloudflare Quick Tunnel 的 URL 每次重启变化，且没有 Access 保护；正式使用应走 Named Tunnel + Access。
+
+### 4.4 Access 检查与版本固定
+
+- `scripts/kaggle/check_access.sh` 使用 `curl -D -` 检查 `https://<host>/` 是否返回 `cloudflareaccess.com` 跳转；`start_all.sh` 在 Named Tunnel 启动后自动运行。
+- 对 `workbench.wnf.asia` 实测：`HTTP 200 且未检测到 Access 跳转：workbench.wnf.asia 目前公网可直接访问`，因此 Access 仍需在 Cloudflare Zero Trust 控制台配置。
+- 版本固定：`train-kaggle` r4 固定 twinkle/ms-swift 提交与 `qwen_vl_utils`/`deepspeed`/`torchao` 版本；`common.sh` 固定 `TRAINBENCH_NPM_SPEC=@modelscope/trainbench@0.0.1-dev1` 与 `CLOUDFLARED_VERSION=2026.12.2`，可用同名环境变量覆盖。
+- 本地验证：WSL 中 `bash -n scripts/*.sh scripts/kaggle/*.sh` 通过；`bootstrap.sh --dry-run` 显示固定 npm 版本；`check_access.sh` 对公网地址返回预期警告。
+- 产物导出：新增 `scripts/kaggle/export_artifacts.sh`；WSL 用假 `state/{trainbench/train,logs,packs}` 测试，成功生成 `exports/edge-workbench-artifacts-*.tar.gz`，包内包含 checkpoint/日志/marker，打印大小与 sha256，不包含 `venvs`。
 
 ---
 
@@ -186,6 +196,8 @@ python packs/packctl.py plan --packs core,advisor,train-kaggle --json
 # Kaggle scripts
 for f in scripts/*.sh scripts/kaggle/*.sh; do bash -n "$f"; done
 bash scripts/kaggle/bootstrap.sh --dry-run
+bash scripts/kaggle/check_access.sh workbench.wnf.asia || true
+bash scripts/kaggle/export_artifacts.sh --help
 
 # WSL（已装 core+advisor）
 EDGE_HOME=$HOME/edge-workbench bash scripts/kaggle/start_all.sh --no-trainbench --tunnel none

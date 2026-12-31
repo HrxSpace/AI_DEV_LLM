@@ -65,7 +65,9 @@ fi
 section "安装 TrainBench（$MODE）"
 if [ "$MODE" = "npm" ]; then
   mkdir -p "$TRAINBENCH_NPM_PREFIX"
-  npm install -g --prefix "$TRAINBENCH_NPM_PREFIX" @modelscope/trainbench
+  # 默认安装固定版本（common.sh 的 TRAINBENCH_NPM_SPEC），可用同名环境变量覆盖。
+  NPM_CONFIG_UPDATE_NOTIFIER=false npm install -g --prefix "$TRAINBENCH_NPM_PREFIX" \
+    --no-fund --no-audit "$TRAINBENCH_NPM_SPEC"
   BIN="$TRAINBENCH_NPM_PREFIX/bin/trainbench"
   if [ ! -x "$BIN" ]; then
     err "未找到 $BIN；npm 全局安装可能失败。检查 npm 输出或改用 --mode source。"

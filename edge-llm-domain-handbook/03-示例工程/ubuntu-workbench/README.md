@@ -27,6 +27,7 @@ ubuntu-workbench/
 │  ├─ start_trainbench.sh       # 启动 TrainBench（自动选 train-cuda/train-client venv）
 │  ├─ smoke_test.sh             # 冒烟测试（Advisor + packctl + 可选 TrainBench）
 │  ├─ install_systemd.sh        # 安装/启用 systemd --user 单元
+│  ├─ kaggle/                   # Kaggle 2×T4 + Cloudflare：bootstrap/start_all/check_access/export_artifacts 等
 │  └─ systemd/                  # edge-advisor.service、edge-trainbench.service
 ├─ docker/                      # 可选：Advisor 容器 + TrainBench GPU 说明
 ├─ examples/                    # requirement JSON 示例（工业售后/OCR/语音）
@@ -106,7 +107,9 @@ ubuntu-workbench/
 ### 2.4 Kaggle 双 T4 + Cloudflare
 
 - T4 是 Turing 架构：**不支持原生 BF16 / FlashAttention-2**；训练用 `float16 + sdpa/eager`，推荐 `train-kaggle` 能力包；
-- `train-kaggle` 清单 `2026-12-r3` 会在 venv 内安装 `torchao>=0.16,<0.19`，覆盖 Kaggle 系统预装的 0.10.0（PEFT 0.21.2 要求）；TrainBench 的「精度」字段要填 `float16`，留空会用 ms-swift 默认的 `bfloat16`；
+- `train-kaggle` 清单 `2026-12-r4` 固定 twinkle/ms-swift 提交与 `qwen_vl_utils==0.0.14`、`deepspeed==0.20.4`、`torchao==0.18.0`，覆盖 Kaggle 系统预装的 torchao 0.10.0（PEFT 0.21.2 要求）；TrainBench 的「精度」字段要填 `float16`，留空会用 ms-swift 默认的 `bfloat16`；
+- `bootstrap.sh` 固定 TrainBench `@modelscope/trainbench@0.0.1-dev1` 与 `cloudflared 2026.12.2`；Named Tunnel 启动后自动运行 `check_access.sh` 检查公网 Host 是否受 Cloudflare Access 保护；
+- 会话结束前运行 `bash scripts/kaggle/export_artifacts.sh`，把 `state/trainbench/train`、`state/logs`、`state/packs` 打包到 `$EDGE_HOME/exports/*.tar.gz`（不含 venv），再上传 Kaggle Dataset / HF Hub；
 - `bootstrap.sh` 会运行 `scripts/kaggle/patch_train_kaggle_runtime.sh`：确保 torchao 生效，并给 twinkle 的 `set_grad_scaler` 加 `None` 兜底（当前 `dev-swift-v5` 的 FP16 训练会报 `'NoneType' object has no attribute 'copy'`）；
 - 2×T4 是两张 16GB，无 NVLink；4B FP16 LoRA 可单卡，9B 需双卡 DeepSpeed/FSDP（Qwen3.5 不建议 QLoRA）；
 - Kaggle 是临时 Notebook，不是 24/7 服务器；使用 `scripts/kaggle/` 的 `check_kaggle.sh`、`bootstrap.sh`、`start_all.sh`、`stop_all.sh`；
@@ -266,7 +269,7 @@ curl -s -X POST http://127.0.0.1:8765/api/recommend \
 
 - **本机 GPU 训练**：`train-cuda` 的 CUDA wheel、ms-swift 5 安装、Qwen3.5-4B LoRA 实跑，未在 GPU 机器执行；
 - **Kaggle 2×T4**：`check_kaggle.sh`、core/advisor/train-kaggle 安装、Advisor 8765 与 TrainBench 3000 启动已由用户跑通（ms-swift 5.0.0.dev0/twinkle 从 git `dev-swift-v5`）；TrainBench 页面与 Named Tunnel `workbench.wnf.asia` 已跑通；bootstrap r3 已安装 torchao 0.18.0 并应用 twinkle GradScaler 补丁；Qwen3.5-2B-Base LoRA 已完成 LoRA 注入与前向/反向，待重跑确认完整训练；4B FP16+SDPA 训练、双卡 9B、GGUF 导出未验证；
-- **Cloudflare Tunnel/Access**：Named Tunnel 已在 Kaggle 出站网络验证；⚠️ Access 未配置，当前 `workbench.wnf.asia` 公网可直接访问 TrainBench，应优先配置 Access；Quick Tunnel 端到端未确认；
+- **Cloudflare Tunnel/Access**：Named Tunnel 已在 Kaggle 出站网络验证；⚠️ Access 未配置，`check_access.sh` 对 `workbench.wnf.asia` 返回 HTTP 200，当前公网可直接访问 TrainBench，应优先配置 Access；Quick Tunnel 端到端未确认；
 - **TrainBench**：Kaggle 上 Node/TrainBench 安装、启动与页面已跑通；训练任务待跑通，导出/部署页面尚未验证；
 - **systemd 单元**：未在真实登录会话中 `enable --start`；
 - **Docker 构建**：Advisor Dockerfile/Compose 未实际构建；TrainBench GPU Docker 方案仅为文档；

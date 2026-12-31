@@ -186,14 +186,18 @@ bash scripts/kaggle/bootstrap.sh --tunnel none
 
 - `check_kaggle.sh`（可用 `--skip-check` 跳过）；
 - 若 `ensurepip` 不可用且没有 `virtualenv`，尝试用 `python3 -m pip install --user --break-system-packages virtualenv` 安装兜底；仍失败则需先 `apt-get install python3-venv`；新版 `packctl` 检测到 `ensurepip` 缺失时会直接用 `virtualenv`，不再先失败一次；
+- 若系统 Python 缺 `wrapt`，安装用户级 `wrapt`，消除 Kaggle `sitecustomize` 的 `ModuleNotFoundError` 噪音（失败不阻塞）；
 - `packctl install --packs core,advisor,train-kaggle --execute --yes --skip-apt`；
-- `train-kaggle` 从 GitHub `dev-swift-v5` 安装 **ms-swift 5 / twinkle-kit / twinkle-client**（PyPI 目前只有 ms-swift 4.6.2，TrainBench 会报 “too old”），并在 venv 内安装 `torchao>=0.16,<0.19` 覆盖 Kaggle 系统预装的 0.10.0（PEFT 0.21.2 要求）；清单版本 `2026-12-r3`，升级时会清理旧 venv 重建；
+- `train-kaggle` 清单 `2026-12-r4` 固定到已验证版本：twinkle `b7262bb`、ms-swift `e3d7b81`、`qwen_vl_utils==0.0.14`、`deepspeed==0.20.4`、`torchao==0.18.0`；其中 torchao 覆盖 Kaggle 系统预装的 0.10.0（PEFT 0.21.2 要求）；升级清单版本时会清理旧 venv 重建；
 - 运行 `patch_train_kaggle_runtime.sh`：确保 torchao 已生效，并给 twinkle 的 `set_grad_scaler` 打 `None` 兜底补丁（当前 `dev-swift-v5` 在 FP16 下会报 `'NoneType' object has no attribute 'copy'`）；
 - 运行 `patch_trainbench_vite.sh`：设置 `optimizeDeps.noDiscovery: true` 并显式列出外部依赖（`debug`、`extend`、`react-dom/client`、`use-sync-external-store/shim/with-selector`、`react-router-dom`、`react-markdown`、`@xyflow/react` 等），避免 Vite 预打包 `@/` 内部模块导致 `useT 必须在 LocaleProvider 里用`，以及 CJS 依赖缺 default export 导致页面空白；
 - 如无 Node，下载 Node 22 用户级 tarball 到 `$EDGE_HOME/node`；
-- `npm install -g --prefix $EDGE_HOME/npm @modelscope/trainbench`（关闭 update-notifier/fund/audit，减少日志噪音）；
+- `npm install -g --prefix $EDGE_HOME/npm @modelscope/trainbench@0.0.1-dev1`（版本固定；关闭 update-notifier/fund/audit，减少日志噪音）；
+- `cloudflared` 固定版本 `2026.12.2`；Named Tunnel 启动后等待 `Registered tunnel connection`，并运行 `check_access.sh` 检查公网 Host 是否受 Cloudflare Access 保护；
 - 启动 Advisor（127.0.0.1:8765）和 TrainBench（127.0.0.1:3000）；
 - 日志在 `$EDGE_HOME/state/logs`，PID 在 `$EDGE_HOME/state/pids`。
+
+> **版本锁定**：上述提交/版本是 2026-12-31 在 Kaggle 2×T4 上验证过的组合；`TRAINBENCH_NPM_SPEC`、`CLOUDFLARED_VERSION` 可通过环境变量覆盖。升级 twinkle/ms-swift/TrainBench/cloudflared 时，先改清单或环境变量，在 Kaggle 重跑验证后再更新文档和默认值。注意：`torch`、`transformers`、`peft`、`datasets` 等来自 Kaggle 系统镜像（`--system-site-packages`），不在清单固定范围内；Kaggle 镜像升级后需重新验证。
 
 启动后本地（Kaggle 容器内）检查：
 
@@ -244,6 +248,7 @@ swift sft \
 - 评测/导出在 TrainBench 页面或 `swift eval`/`swift export`（参数以当前版本为准）；
 - GGUF 转换/量化用 `export-gguf` 能力包的手工步骤（llama.cpp）；T4 上可先验证 HF 合并/评测，GGUF 量化可在 CPU/GPU 上做；
 - **Kaggle 会话结束会丢失 `/kaggle/working` 之外的缓存**；把最终 checkpoint/GGUF/报告保存到 Hugging Face Hub 或 Kaggle Dataset，或在会话结束前下载；
+- 会话结束前可运行 `bash scripts/kaggle/export_artifacts.sh`：默认把 `state/trainbench/train`、`state/logs`、`state/packs` 打包到 `$EDGE_HOME/exports/*.tar.gz`（不含 venv），并打印 sha256；可用 `--src DIR` 指定其他目录，下载后上传到 Kaggle Dataset / HF Hub；
 - 不要把大权重提交到 GitHub。
 
 ### 5.6 停止与重启
@@ -304,6 +309,7 @@ TUNNEL_MODE=named bash scripts/kaggle/bootstrap.sh \
 - Advisor 通过隧道访问时，页面和 `/api` 同源，不需要额外 CORS；
 - 如果 Cloudflare Access 登录后 TrainBench 的 WebSocket/HMR 异常，可先只用 Advisor，或检查 Access 对 WebSocket 的支持；生产可改用静态构建/反向代理；
 - **不要在没有 Access 的情况下暴露 TrainBench**：它能执行任务/访问数据/调用模型，风险高于普通聊天页。
+- `start_all.sh` 在 Named Tunnel 启动后会自动运行 `check_access.sh`；也可手动执行 `bash scripts/kaggle/check_access.sh workbench.wnf.asia`。若返回 `HTTP 200` 且无 Access 跳转，说明仍公网可访问；若看到跳转到 `cloudflareaccess.com`，说明 Access 已生效。
 
 > ⚠️ 截至 2026-12-31，`workbench.wnf.asia` 已通过 Named Tunnel 公网可达，但 **Cloudflare Access 尚未配置**：未登录也能直接打开 Train 页。请先按上面第 4 步配置 Access，再用无痕窗口验证访问应跳转到 Cloudflare Access 登录页；配置前不要长期保持隧道开启。
 
@@ -345,13 +351,14 @@ TUNNEL_MODE=named bash scripts/kaggle/bootstrap.sh \
 以下内容在 Kaggle 上出现时通常**不代表安装失败**：
 
 - `Error: Command '[... ensurepip ...]' returned non-zero exit status 1`：Kaggle 系统 Python 缺少 `ensurepip`。旧版 `packctl` 会先尝试 `venv` 再兜底 `virtualenv`，所以会看到这条；新版已改为检测到 `ensurepip` 缺失时直接用 `virtualenv`，不再先失败一次。
-- `Error in sitecustomize; ... No module named 'wrapt'`：Kaggle 系统镜像的 `sitecustomize` 依赖 `wrapt` 但未预装，只影响系统 Python 启动提示，不影响 venv 和训练。可忽略；如想消除，可在 Kaggle 执行 `python3 -m pip install --user --break-system-packages wrapt`。
+- `Error in sitecustomize; ... No module named 'wrapt'`：Kaggle 系统镜像的 `sitecustomize` 依赖 `wrapt` 但未预装，只影响系统 Python 启动提示，不影响 venv 和训练。新版 bootstrap 会自动安装用户级 `wrapt`；如仍看到，可手动执行 `python3 -m pip install --user --break-system-packages wrapt`。
 - `WARNING: The script virtualenv is installed in '/root/.local/bin' which is not on PATH`：pip 的脚本位置提示。新版 bootstrap 已把 `~/.local/bin` 加入 `PATH` 并加 `--no-warn-script-location`。
 - `venv 目录不完整（解释器缺失），删除后重建`：上次会话残留的半成品 venv；`packctl` 会自动删除并重建。新版提示为“检测到上次会话残留的 venv……自动删除并重建”。
 - `bigframes ... requires rich<14,>=12.4.4, but you have rich 15.0.0`：Kaggle 系统 `bigframes` 与 venv 内 `textual -> rich 15` 的依赖冲突；训练不使用 `bigframes`，不阻塞。不要为了这条把 `rich` 钉到 `<14`——`textual 8.2.8` 要求 `rich>=14.2.0`。`google-cloud-bigquery-storage` 缺失同理。
 - `npm notice New major version of npm available` / `packages are looking for funding`：npm 提示。新版 bootstrap 已关闭 update-notifier/fund/audit。
 - `cloudflared` 重新下载约 38MB：会话重置后 `$EDGE_HOME/bin/cloudflared` 丢失时才会重新下载；已存在会直接跳过。新版已加 `--no-progress-meter`，不再刷进度条。
 - `train-kaggle ... manual_pending=True`：旧版把 T4/Kaggle 注意事项当作待办；新版 `train-kaggle` 设置 `manual_steps_blocking: false`，这些内容仍会显示为人工说明，但不计为待办。
+- **版本固定**：`train-kaggle` r4 固定 twinkle `b7262bb`、ms-swift `e3d7b81`、`qwen_vl_utils==0.0.14`、`deepspeed==0.20.4`、`torchao==0.18.0`；TrainBench 固定 `@modelscope/trainbench@0.0.1-dev1`；cloudflared 固定 `2026.12.2`。升级时用环境变量 `TRAINBENCH_NPM_SPEC` / `CLOUDFLARED_VERSION` 或修改 manifest，并在 Kaggle 验证后再更新默认值。
 
 ### 8.2 故障排查表
 
@@ -361,8 +368,8 @@ TUNNEL_MODE=named bash scripts/kaggle/bootstrap.sh \
 | `bf16_supported=False` 或 `True` | T4 上 False 正常；True 可能是 PyTorch 模拟 | 不要用 bf16/FA2；统一用 FP16 + SDPA/eager |
 | `flash_attention_2` 报错 | T4 不支持 | `--attn_impl sdpa` 或 `eager` |
 | `train-kaggle` 安装失败 | 系统 torch 版本/依赖冲突 | 先 `python -c "import torch"`；按 ms-swift 安装矩阵调整；不要重复装 torch |
-| TrainBench 报 `ms-swift 4.6.2 is too old (5.0+ required)` | 旧清单从 PyPI 装了 ms-swift 4.6.2 | 更新到 `train-kaggle` 清单 `2026-12-r3`（git `dev-swift-v5` + torchao）；`git pull` 后重跑 bootstrap，packctl 会清理旧 venv 并重装 |
-| 训练启动报 `ImportError: Found an incompatible version of torchao. Found version 0.10.0, but only versions above 0.16.0 are supported` | Kaggle 系统预装 `torchao 0.10.0`；`train-kaggle` 用 `--system-site-packages` 能看到它，而 PEFT 0.21.2 在 LoRA 注入时会检查 torchao 版本并直接抛错 | 在 `train-kaggle` venv 内安装 `torchao>=0.16,<0.19`（0.18.0 支持 torch 2.11）覆盖系统包：`/kaggle/working/edge-workbench/state/venvs/train-kaggle/bin/python -m pip install -U "torchao>=0.16,<0.19"`；清单 `2026-12-r3` 已包含该依赖；不要卸载系统 torchao |
+| TrainBench 报 `ms-swift 4.6.2 is too old (5.0+ required)` | 旧清单从 PyPI 装了 ms-swift 4.6.2 | 更新到 `train-kaggle` 清单 `2026-12-r4`（固定 twinkle/ms-swift 提交 + torchao）；`git pull` 后重跑 bootstrap，packctl 会清理旧 venv 并重装 |
+| 训练启动报 `ImportError: Found an incompatible version of torchao. Found version 0.10.0, but only versions above 0.16.0 are supported` | Kaggle 系统预装 `torchao 0.10.0`；`train-kaggle` 用 `--system-site-packages` 能看到它，而 PEFT 0.21.2 在 LoRA 注入时会检查 torchao 版本并直接抛错 | 在 `train-kaggle` venv 内安装 `torchao>=0.16,<0.19`（0.18.0 支持 torch 2.11）覆盖系统包：`/kaggle/working/edge-workbench/state/venvs/train-kaggle/bin/python -m pip install -U "torchao>=0.16,<0.19"`；清单 `2026-12-r4` 已固定 `torchao==0.18.0`；不要卸载系统 torchao |
 | 训练日志出现 `Setting torch_dtype: torch.bfloat16` | TrainBench 的「精度」字段留空，ms-swift 默认 bfloat16 | 在 Train 页「序列与模板」→「精度」填 `float16`；T4 不要用 bfloat16 |
 | FP16 训练在第一个优化步报 `AttributeError: 'NoneType' object has no attribute 'copy'`（`twinkle/model/transformers/transformers.py` 的 `set_grad_scaler`） | 当前 `dev-swift-v5` 在 FP16 下只传 `mixed_precision='fp16'`，未传 `grad_scaler_config`；twinkle 的 `set_grad_scaler` 直接对 `None` 调用 `.copy()` | 运行 `bash scripts/kaggle/patch_train_kaggle_runtime.sh`（bootstrap 会自动执行，补丁把 `.copy()` 改为 `(self.grad_scaler_config or {}).copy()`）；临时绕过可在 Train 页「附加参数」加 `--model_kwargs '{"grad_scaler_config":{}}'` |
 | `Provided Tunnel token is not valid` | `CF_TUNNEL_TOKEN` 被填成了整条 `cloudflared.exe service install ...` 命令，或含空格/换行 | Secret 里只保留 `eyJ...` 开头的 token 本身；不要包含命令前缀；脚本现在会做格式校验 |

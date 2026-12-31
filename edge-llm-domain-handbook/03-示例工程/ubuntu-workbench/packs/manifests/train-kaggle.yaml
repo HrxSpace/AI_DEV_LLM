@@ -4,7 +4,7 @@ kind: pip
 venv: train-kaggle
 venv_args: ["--system-site-packages"]
 depends_on: [core]
-version: "2026-12-r3"
+version: "2026-12-r4"
 purge_on_upgrade: true
 license: "Apache-2.0（ms-swift / twinkle）等"
 python: ">=3.10,<3.14"
@@ -12,17 +12,18 @@ import_check: "swift"
 system_packages: []
 pip_groups:
   - packages:
-      - "git+https://github.com/modelscope/twinkle.git@dev-swift-v5"
-      - "git+https://github.com/modelscope/twinkle.git@dev-swift-v5#subdirectory=twinkle_cs/client"
-      - "git+https://github.com/modelscope/ms-swift.git@dev-swift-v5"
-      - "qwen_vl_utils"
-      - "deepspeed>=0.15"
-      - "torchao>=0.16,<0.19"
+      # 固定到 2026-12-31 验证过的提交/版本，避免 dev 分支漂移；升级前先跑通再改这里。
+      - "git+https://github.com/modelscope/twinkle.git@b7262bbeb50b940e719ab8d0b4585ca602dc66e1"
+      - "git+https://github.com/modelscope/twinkle.git@b7262bbeb50b940e719ab8d0b4585ca602dc66e1#subdirectory=twinkle_cs/client"
+      - "git+https://github.com/modelscope/ms-swift.git@e3d7b81048bd0119a1531057062f83051aa98432"
+      - "qwen_vl_utils==0.0.14"
+      - "deepspeed==0.20.4"
+      - "torchao==0.18.0"
 external: []
 manual_steps_blocking: false  # 以下为 T4/Kaggle 注意事项，不是待办步骤
 manual_steps:
   - "确认 Kaggle 预装 CUDA torch：python3 -c \"import torch; print(torch.__version__, torch.cuda.is_available(), torch.cuda.device_count(), torch.cuda.is_bf16_supported())\"。"
-  - "ms-swift 5 需从 GitHub dev-swift-v5 分支安装（PyPI 目前只有 4.6.2）；twinkle/twinkle-client 同样从该分支安装。"
+  - "ms-swift 5 从 GitHub dev-swift-v5 的已验证提交安装（e3d7b81）；twinkle/twinkle-client 固定到 b7262bb；升级前先重跑验证再改提交号。"
   - "T4 为 Turing 架构：不要使用 bfloat16 / flash_attention_2；训练用 --torch_dtype float16 --attn_impl sdpa（或 eager）。"
   - "PEFT 0.21.2 要求 torchao>=0.16；清单会在 train-kaggle venv 内安装 torchao 0.18.x，覆盖 Kaggle 系统预装的 0.10.0（不要卸载系统包）。"
   - "当前 ms-swift v5 dev 在 FP16 下未传 grad_scaler_config；bootstrap 会运行 patch_train_kaggle_runtime.sh 给 twinkle 的 set_grad_scaler 加 None 兜底；直接跑 CLI 可加 --model_kwargs '{\"grad_scaler_config\":{}}'。"
@@ -32,4 +33,4 @@ manual_steps:
 size_gb: 2.0
 gpu_required: true
 arch: [x86_64]
-notes: "从 GitHub dev-swift-v5 安装 ms-swift 5/twinkle；不安装 CUDA torch wheel，使用 --system-site-packages 复用 Kaggle 预装 CUDA torch；venv 内安装 torchao>=0.16 覆盖系统 0.10.0（PEFT 0.21.2 硬性要求）；先跑 check_kaggle.sh。"
+notes: "从 GitHub dev-swift-v5 固定提交安装 ms-swift 5/twinkle；qwen_vl_utils/deepspeed/torchao 固定版本；不安装 CUDA torch wheel，使用 --system-site-packages 复用 Kaggle 预装 CUDA torch；先跑 check_kaggle.sh。"
