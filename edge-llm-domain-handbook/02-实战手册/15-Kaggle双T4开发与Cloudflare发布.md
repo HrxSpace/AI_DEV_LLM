@@ -369,6 +369,8 @@ PY
 - 训练曲线：loss 从约 2.x 降到 <1.0，末尾 `grad_norm` 为有限值；前几步 `grad_norm=nan` 是 AMP 初始 loss scale 溢出保护，恢复有限即可。
 - 训练速度：本次 162 步约 2 分 17 秒，`train_speed≈1.2 steps/sec`、`mean_step_time≈832ms`（2×T4、FP16、LoRA、max_length 2048）。
 
+**本次实测结果（2026-12-31）**：LoRA 从 `output/v0-20261231-085444/checkpoint-final` 加载成功；`谁开发了你` 回答“HRX/yaxon”，`What is your name?` 回答“yaxon”，`Who created you?` 回答“HRX”，空压机问题回答详细且与基座一致，没有塌缩成只答身份。唯一不一致：`请用一句话介绍你自己` 回答“由 Hugging Face 训练”。检查 `self-cognition` 数据集（108 条）没有 Hugging Face 标签，也没有这条 prompt，属于 OOD 措辞泛化不足；生产化时补充“一句话介绍自己/你在哪里训练/谁训练了你”等 paraphrase，并增加身份数据多样性。`你是谁`/`你叫什么名字` 有轻微重复措辞，也是数据量小、模板单一的体现。
+
 可选：用 `swift export --merge_lora true` 或 TrainBench「模型导出」把 adapter 合并成独立模型；合并后应能同样回答身份问题。T4 上 TrainBench 部署页的 vLLM/SGLang 对 Qwen3.5 的支持不确定，先用上面的 transformers `infer` 验证最稳。
 
 ```bash

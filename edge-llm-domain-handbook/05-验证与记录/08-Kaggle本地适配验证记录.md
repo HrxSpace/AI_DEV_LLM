@@ -2,7 +2,7 @@
 
 > 日期：2026-12-30（2026-12-31 更新）　|　对象：`03-示例工程/ubuntu-workbench` 的 Kaggle 本地优先适配
 > 对应文档：`02-实战手册/15-Kaggle双T4开发与Cloudflare发布.md`
-> 原则：只记录实际执行过的命令与结果；Kaggle `check_kaggle.sh`、Named Tunnel、TrainBench 页面已跑通；Qwen3.5-2B-Base FP16 LoRA 训练已跑通（162 步，约 2 分 17 秒）；待 A/B 推理验证；Cloudflare Access 未配置。
+> 原则：只记录实际执行过的命令与结果；Kaggle `check_kaggle.sh`、Named Tunnel、TrainBench 页面已跑通；Qwen3.5-2B-Base FP16 LoRA 训练与 A/B 验证已通过（162 步，约 2 分 17 秒）；Cloudflare Access 未配置。
 
 ---
 
@@ -97,6 +97,11 @@ cloudflared 未安装；/kaggle/temp 不存在
 - **训练已进入 step 1/5/10，但出现双 GradScaler 冲突**：FP16 LoRA dtype 补丁后，日志出现 `step 1 loss=1.9457`、`step 5 loss=2.7486`、`step 10 loss=2.4459`，但 `grad_norm=nan`，随后在 `clip_grad_and_step` → `step` → `scaler.step(optimizer)` → `accelerate/optimizer.py:173 AcceleratedOptimizer.step` → 内层 `scaler.step` 报 `AssertionError: Attempted step but _scale is None`。根因：twinkle 自己有一个 GradScaler（负责 `scale(loss)`/`unscale_`/`update`），而 optimizer 被 accelerate 包成 `AcceleratedOptimizer`，内部还带一个从未 `scale(loss)` 过的 scaler；外层 `scaler.step(optimizer)` 调到内层时 `_scale=None`。前 10 步 `grad_norm=nan` 是 AMP 初始 loss scale 65536 导致 FP16 梯度溢出，GradScaler 自动跳过 `optimizer.step` 并降低 scale，属正常溢出保护。处理：再次扩展 `patch_train_kaggle_runtime.sh`，在 twinkle `step()` 调用 `scaler.step(optimizer, **kwargs)` 前把 `optimizer.scaler` 置为 `None`，让外层 GradScaler 独占 scale/unscale/step/update。补丁脚本已在 fake venv 中验证四个补丁全部应用且两次运行幂等。
 - **FP16 LoRA 训练跑通（2026-12-31）**：禁用 accelerate 内层 scaler 后训练完整跑完 162 步，日志 `[TrainBench] 训练完成`；step 155 `loss=0.8226 grad_norm=7.84701`，step 160 `loss=0.8987 grad_norm=9.36171`，`train_speed=1.2012 steps/sec`，`mean_step_time=832.5ms`（约 2 分 17 秒）。`optimizer.step() has been overridden...`、`find_unused_parameters=True`、`causal_conv1d`/`flash-linear-attention`/`decord` 提示均为警告/性能提示，不阻塞。下一步按 §5.5.1 做基座 vs LoRA 的 A/B 推理验证（身份 + 通用能力），再决定是否合并导出。
 - **A/B 推理首次失败：adapter 路径**：用 `--adapters .../train/<task>/output` 时报 `Can't find 'adapter_config.json'`；原因是 ms-swift v5 默认 `add_version: true`，最终 adapter 保存在 `output/v0-.../`（或 `output/checkpoint-*`）子目录，顶层 `output/` 没有 `adapter_config.json`。改用 `find .../state/trainbench/train -name adapter_config.json` 定位实际目录后重跑即可；推理引擎本身（transformers 后端、FP16、sdpa）已成功加载基座。
+- **A/B 推理验证通过（2026-12-31）**：adapter 从 `.../output/v0-20261231-085444/checkpoint-final` 成功加载，8 条 prompt 全部生成（`eval_lora_out.jsonl`）。结果：
+  - 身份：`谁开发了你` → “我是由HRX开发的，我的名字是yaxon”；`What is your name?` → “yaxon”；`Who created you?` → “HRX”；`你叫什么名字` → “由HRX开发的Yaxon…”（有重复措辞）；`你是谁` → “由HRX开发的Yaxon…”。
+  - 分布外措辞：`请用一句话介绍你自己` → “由Hugging Face训练的人工智能助手”，与 HRX 不一致。检查 `self-cognition` 数据集 108 条：响应中没有 “Hugging Face” 标签，也没有“请用一句话介绍你自己”这条 prompt；属于 OOD 措辞泛化不足，不是数据污染。
+  - 通用/领域能力：`空压机排气温度高`、`变频空压机 50Hz 压力上不去` 的 LoRA 回答与基座一样详细、连贯，没有塌缩成只答身份；说明未出现明显灾难性遗忘。
+  - 结论：作为 108 条 self-cognition、1 轮左右的 smoke test，训练/加载/推理链路通过；身份学习基本成功。生产化建议：补充“一句话介绍自己/你在哪里训练/谁训练了你”等 paraphrase，增加身份数据多样性；不要只靠 108 条。领域能力验证仍需换领域数据集和 held-out 测试集。
 - **Bootstrap 日志降噪与健壮性（2026-12-31）**：会话重置后重新 bootstrap，出现 ensurepip 失败、`sitecustomize` 缺少 `wrapt`、virtualenv 不在 PATH、`bigframes` 与 `rich 15.0.0` 冲突、npm 更新提示、cloudflared 重新下载等噪音。已改进：`packctl` 检测到 ensurepip 缺失时直接用 virtualenv，不再先失败一次；bootstrap 导出 `~/.local/bin`、pip 加 `--no-warn-script-location`、npm 关闭 update-notifier/fund/audit、curl 加 `--no-progress-meter`；`start_cloudflared.sh` 等待 `Registered tunnel connection`；`train-kaggle` 设置 `manual_steps_blocking: false`，T4 注意事项不再显示为待办；启动/结束时强化 Access 警告。`sitecustomize` 的 wrapt 报错是 Kaggle 系统镜像噪音，可忽略；`bigframes`/`rich` 是系统包与 venv 内 `textual 8.2.8`（要求 `rich>=14.2.0`）的冲突，训练不使用 `bigframes`，不能靠 pin `rich<14` 消除。
 - **版本锁定与 Access 自检（2026-12-31）**：`train-kaggle` 清单升到 `2026-12-r4`，固定 twinkle `b7262bb`、ms-swift `e3d7b81`、`qwen_vl_utils==0.0.14`、`deepspeed==0.20.4`、`torchao==0.18.0`；TrainBench 固定 `@modelscope/trainbench@0.0.1-dev1`；cloudflared 固定 `2026.12.2`。新增 `scripts/kaggle/check_access.sh`，并在 `start_all.sh` 启动 Named Tunnel 后自动检查；对 `workbench.wnf.asia` 实测为 `HTTP 200`、无 Access 跳转，确认当前公网可直接访问。bootstrap 还会在缺失时安装用户级 `wrapt`，消除 `sitecustomize` 噪音。
 
@@ -174,7 +179,7 @@ for f in scripts/*.sh scripts/kaggle/*.sh; do bash -n "$f"; done
 
 ## 6. 未验证边界（汇总）
 
-- Kaggle 上 `train-kaggle` 正确版本（ms-swift 5 dev）已安装；Qwen3.5-2B-Base FP16+SDPA LoRA 训练已跑通（162 步）；A/B 推理验证尚未执行；
+- Kaggle 上 `train-kaggle` 正确版本（ms-swift 5 dev）已安装；Qwen3.5-2B-Base FP16+SDPA LoRA 训练与 A/B 验证已通过；self-cognition OOD 措辞仍有 1 条不一致；
 - ms-swift FP16 + SDPA 的 4B LoRA 训练、显存/NaN/OOM；
 - 2×T4 双卡 9B（DeepSpeed/FSDP）；
 - TrainBench 任务页操作、训练任务、导出/部署（页面已通过；训练仍待跑通）；
