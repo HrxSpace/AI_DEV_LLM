@@ -17,7 +17,10 @@ fi
 
 PY="$TRAIN_KAGGLE_VENV/bin/python"
 if [ ! -x "$PY" ]; then
-  warn "未找到 train-kaggle venv（$TRAIN_KAGGLE_VENV）；跳过运行时补丁。"
+  warn "未找到 train-kaggle venv（$TRAIN_KAGGLE_VENV）；无法应用运行时补丁。"
+  echo "这通常是 Kaggle 会话重置后 venv 丢失。请先重建环境："
+  echo "  bash scripts/kaggle/bootstrap.sh --skip-check --tunnel named --workbench-host workbench.wnf.asia"
+  echo "bootstrap 安装完 train-kaggle 后会自动再次运行本补丁脚本。"
   exit 0
 fi
 
