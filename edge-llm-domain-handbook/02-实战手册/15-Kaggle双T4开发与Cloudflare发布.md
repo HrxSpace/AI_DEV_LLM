@@ -189,7 +189,7 @@ bash scripts/kaggle/bootstrap.sh --tunnel none
 - 若系统 Python 缺 `wrapt`，安装用户级 `wrapt`，消除 Kaggle `sitecustomize` 的 `ModuleNotFoundError` 噪音（失败不阻塞）；
 - `packctl install --packs core,advisor,train-kaggle --execute --yes --skip-apt`；
 - `train-kaggle` 清单 `2026-12-r4` 固定到已验证版本：twinkle `b7262bb`、ms-swift `e3d7b81`、`qwen_vl_utils==0.0.14`、`deepspeed==0.20.4`、`torchao==0.18.0`；其中 torchao 覆盖 Kaggle 系统预装的 0.10.0（PEFT 0.21.2 要求）；升级清单版本时会清理旧 venv 重建；
-- 运行 `patch_train_kaggle_runtime.sh`：确保 torchao 已生效，并给 twinkle 的 `set_grad_scaler` 打 `None` 兜底补丁（当前 `dev-swift-v5` 在 FP16 下会报 `'NoneType' object has no attribute 'copy'`）；
+- 运行 `patch_train_kaggle_runtime.sh`：确保 torchao 已生效；给 twinkle 的 `set_grad_scaler` 打 `None` 兜底补丁（当前 `dev-swift-v5` 在 FP16 下会报 `'NoneType' object has no attribute 'copy'`）；并在 FP16 + accelerate/DDP 时跳过 `_ensure_lora_dtype`，保留 PEFT 默认的 FP32 LoRA 参数（否则 `GradScaler.unscale_` 会报 `Attempting to unscale FP16 gradients`）；
 - 运行 `patch_trainbench_vite.sh`：设置 `optimizeDeps.noDiscovery: true` 并显式列出外部依赖（`debug`、`extend`、`react-dom/client`、`use-sync-external-store/shim/with-selector`、`react-router-dom`、`react-markdown`、`@xyflow/react` 等），避免 Vite 预打包 `@/` 内部模块导致 `useT 必须在 LocaleProvider 里用`，以及 CJS 依赖缺 default export 导致页面空白；
 - 如无 Node，下载 Node 22 用户级 tarball 到 `$EDGE_HOME/node`；
 - `npm install -g --prefix $EDGE_HOME/npm @modelscope/trainbench@0.0.1-dev1`（版本固定；关闭 update-notifier/fund/audit，减少日志噪音）；
@@ -214,7 +214,7 @@ curl -s -X POST http://127.0.0.1:8765/api/recommend \
 
 **TrainBench 页面**：Train 页 → 模型 `Qwen/Qwen3.5-4B` → LoRA → 数据集 → **在「序列与模板」组把「精度」填成 `float16`**（该字段是文本框，留空会落到 ms-swift 默认的 `bfloat16`，T4 不要用）→ 选择 GPU → 提交；`attn_impl` 未填时 TrainBench/ms-swift 通常解析为 `sdpa`，如页面暴露该参数则明确填 `sdpa` 或 `eager`；先单卡跑通，再试双卡。
 
-> 当前 `dev-swift-v5` 的 FP16 训练还需要 twinkle 的 GradScaler 兜底：正常走 `bootstrap.sh` 会自动执行 `patch_train_kaggle_runtime.sh`。如果只更新了代码但没重跑 bootstrap，先在 Kaggle 执行 `bash scripts/kaggle/patch_train_kaggle_runtime.sh`；临时绕过也可以在 Train 页「附加参数」中加入 `--model_kwargs '{"grad_scaler_config":{}}'`（不改 venv 代码）。
+> 当前 `dev-swift-v5` 的 FP16 训练还需要 twinkle 的 GradScaler / LoRA dtype 兜底：正常走 `bootstrap.sh` 会自动执行 `patch_train_kaggle_runtime.sh`。如果只更新了代码但没重跑 bootstrap，先在 Kaggle 执行 `bash scripts/kaggle/patch_train_kaggle_runtime.sh`；`--model_kwargs '{"grad_scaler_config":{}}'` 只能绕过 GradScaler 初始化问题，**不能**解决 `Attempting to unscale FP16 gradients`，后者需要本补丁。
 
 **命令行等价示例**（以当前 ms-swift 参数为准；需在 `train-kaggle` venv 中运行）：
 
@@ -372,6 +372,7 @@ TUNNEL_MODE=named bash scripts/kaggle/bootstrap.sh \
 | 训练启动报 `ImportError: Found an incompatible version of torchao. Found version 0.10.0, but only versions above 0.16.0 are supported` | Kaggle 系统预装 `torchao 0.10.0`；`train-kaggle` 用 `--system-site-packages` 能看到它，而 PEFT 0.21.2 在 LoRA 注入时会检查 torchao 版本并直接抛错 | 在 `train-kaggle` venv 内安装 `torchao>=0.16,<0.19`（0.18.0 支持 torch 2.11）覆盖系统包：`/kaggle/working/edge-workbench/state/venvs/train-kaggle/bin/python -m pip install -U "torchao>=0.16,<0.19"`；清单 `2026-12-r4` 已固定 `torchao==0.18.0`；不要卸载系统 torchao |
 | 训练日志出现 `Setting torch_dtype: torch.bfloat16` | TrainBench 的「精度」字段留空，ms-swift 默认 bfloat16 | 在 Train 页「序列与模板」→「精度」填 `float16`；T4 不要用 bfloat16 |
 | FP16 训练在第一个优化步报 `AttributeError: 'NoneType' object has no attribute 'copy'`（`twinkle/model/transformers/transformers.py` 的 `set_grad_scaler`） | 当前 `dev-swift-v5` 在 FP16 下只传 `mixed_precision='fp16'`，未传 `grad_scaler_config`；twinkle 的 `set_grad_scaler` 直接对 `None` 调用 `.copy()` | 运行 `bash scripts/kaggle/patch_train_kaggle_runtime.sh`（bootstrap 会自动执行，补丁把 `.copy()` 改为 `(self.grad_scaler_config or {}).copy()`）；临时绕过可在 Train 页「附加参数」加 `--model_kwargs '{"grad_scaler_config":{}}'` |
+| FP16 训练进入优化步后报 `ValueError: Attempting to unscale FP16 gradients`（`twinkle/.../transformers.py` 的 `clip_grad_norm` → `scaler.unscale_`） | twinkle 的 `_ensure_lora_dtype` 会把 LoRA 参数强制转成基座 dtype；基座 FP16 时 LoRA 参数/梯度也是 FP16，而 `GradScaler` 只能反缩放 FP32 梯度 | 运行 `bash scripts/kaggle/patch_train_kaggle_runtime.sh`（bootstrap 会自动执行，补丁在 FP16 + accelerate/DDP 时跳过 `_ensure_lora_dtype`，保留 PEFT 默认 FP32 LoRA 参数）；重跑训练 |
 | `Provided Tunnel token is not valid` | `CF_TUNNEL_TOKEN` 被填成了整条 `cloudflared.exe service install ...` 命令，或含空格/换行 | Secret 里只保留 `eyJ...` 开头的 token 本身；不要包含命令前缀；脚本现在会做格式校验 |
 | marker 显示已安装，但启动时找不到 venv | Kaggle 会话重置后 venv 丢失、marker 残留 | 新版 `packctl` 会检测 venv 缺失并自动重装；`git pull` 后重跑 bootstrap |
 | 页面 200 但空白，控制台报 `debug/src/browser.js`、`extend/index.js`、`use-sync-external-store` 或 `react-dom/client` 没有 default export | Vite 未预打包 CJS 依赖（react-markdown 链、react-router 链、react-dom 子路径） | 运行 `bash scripts/kaggle/patch_trainbench_vite.sh`，重启 TrainBench；补丁会加入 `debug`、`extend`、`react-dom/client`、`use-sync-external-store/shim/with-selector`、`react-router-dom`、`react-markdown`、`@xyflow/react` |

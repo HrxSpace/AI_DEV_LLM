@@ -4,6 +4,8 @@
 # 2) 修复 ms-swift v5 dev 与 twinkle 的 FP16 GradScaler 初始化问题：
 #    ms-swift 传 mixed_precision='fp16' 但未传 grad_scaler_config，
 #    twinkle 的 set_grad_scaler 直接 self.grad_scaler_config.copy() 会对 None 抛错。
+# 3) 修复 twinkle 在 FP16 + accelerate/DDP 下把 LoRA 参数也转成 FP16 的问题：
+#    GradScaler 只能反缩放 FP32 梯度；保留 PEFT 默认的 FP32 LoRA 参数即可。
 # 用法：bash scripts/kaggle/patch_train_kaggle_runtime.sh
 set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -54,7 +56,7 @@ PY
 # 2) twinkle：set_grad_scaler 的 None 兜底（上游 dev-swift-v5 当前 bug）
 TWINKLE_PY="$(find "$TRAIN_KAGGLE_VENV" -path '*/site-packages/twinkle/model/transformers/transformers.py' -print -quit 2>/dev/null || true)"
 if [ -z "$TWINKLE_PY" ] || [ ! -f "$TWINKLE_PY" ]; then
-  warn "未找到 twinkle/model/transformers/transformers.py；跳过 GradScaler 补丁。"
+  warn "未找到 twinkle/model/transformers/transformers.py；跳过 twinkle 补丁。"
   exit 0
 fi
 python3 - "$TWINKLE_PY" <<'PY'
@@ -73,6 +75,31 @@ elif old in s:
     print(f"patched twinkle GradScaler: {p}")
 else:
     print("未找到预期代码行；上游可能已修复，跳过。")
+PY
+
+# 3) twinkle：FP16 + accelerate/DDP 时保留 FP32 LoRA 参数（PEFT 默认已 upcast），
+#    否则 _ensure_lora_dtype 会把 LoRA 参数转回 FP16，GradScaler.unscale_ 报
+#    “Attempting to unscale FP16 gradients.”
+python3 - "$TWINKLE_PY" <<'PY'
+import sys
+from pathlib import Path
+
+p = Path(sys.argv[1])
+s = p.read_text(encoding="utf-8")
+old = "        self._ensure_lora_dtype(self.model)\n"
+new = (
+    "        # FP16 + accelerate/DDP: keep PEFT's FP32 LoRA params so GradScaler can unscale FP32 grads.\n"
+    "        if not (self.mixed_precision == 'fp16' and not self.strategy.owns_update_step()):\n"
+    "            self._ensure_lora_dtype(self.model)\n"
+)
+if new in s:
+    print("twinkle FP16 LoRA dtype 补丁已存在。")
+elif old in s:
+    s = s.replace(old, new, 1)
+    p.write_text(s, encoding="utf-8")
+    print(f"patched twinkle FP16 LoRA dtype: {p}")
+else:
+    print("未找到 _ensure_lora_dtype 调用行；上游可能已修复，跳过。")
 PY
 "$PY" -m py_compile "$TWINKLE_PY"
 ok "train-kaggle 运行时补丁完成。"
