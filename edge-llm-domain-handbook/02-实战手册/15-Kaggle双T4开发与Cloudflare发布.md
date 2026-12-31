@@ -243,6 +243,30 @@ swift sft \
 - 4B 单卡先跑；9B 双卡需 DeepSpeed/FSDP 配置，需实测；Qwen3.5 不建议 QLoRA；
 - 记录峰值显存、每 step 时间、是否 NaN/OOM；结果写入 `05-验证与记录/`。
 
+### 5.4.1 可选加速依赖（T4 适用性）
+
+日志里的 `causal_conv1d`、`flash-linear-attention`、`decord` 都是**可选依赖**：参考实现数学上正确，安装优化内核只影响速度/功能，不改变模型效果。建议先跑通基线（至少出现 `step 1`），记录 `s/it` 后再逐项尝试；异常时卸载，避免污染已验证环境。
+
+| 依赖 | T4 是否建议 | 说明 / 命令 |
+| --- | --- | --- |
+| `causal-conv1d` | 可尝试 | T4（SM75）在其 CUDA 构建列表中，但 PyPI 只有 sdist；GitHub release 有 `cu13torch2.10` 的 cp313 预编译 wheel，和当前 torch 2.11 不完全匹配，可能 ABI 不兼容。先试预编译 wheel（失败就卸载），或源码编译 `pip install causal-conv1d==1.7.0`（较慢、可能失败）。 |
+| `flash-linear-attention` | **不建议** | 依赖 Triton；Triton 3.6 官方要求 NVIDIA compute capability 8.0+，T4 只有 7.5。当前 transformers 回退到 PyTorch 参考实现是正常的；等换到 A100/L4/4090 等 Ampere+ 再装 `flash-linear-attention[cuda]==0.6.2`。 |
+| `decord` | 按需 | 只用于视频解码；当前文本数据集 `swift/self-cognition` 不需要，装了也不会提升文本训练速度/效果。以后跑视频任务再装。 |
+| `--ddp_find_unused_parameters false` | 可尝试 | 不是包，是 DDP 参数；日志显示没有未使用参数时可加到「附加参数」减少一点遍历开销。若 DDP 报错则去掉。 |
+
+`causal-conv1d` 预编译 wheel 试装（`--no-deps` 避免 pip 动 torch）：
+
+```bash
+/kaggle/working/edge-workbench/state/venvs/train-kaggle/bin/python -m pip install --no-deps \
+  "https://github.com/Dao-AILab/causal-conv1d/releases/download/v1.7.0/causal_conv1d-1.7.0%2Bcu13torch2.10cxx11abiTRUE-cp313-cp313-linux_x86_64.whl"
+
+# 只验证能否导入；报错就卸载
+/kaggle/working/edge-workbench/state/venvs/train-kaggle/bin/python -c "import causal_conv1d; print('causal_conv1d ok')"
+/kaggle/working/edge-workbench/state/venvs/train-kaggle/bin/python -m pip uninstall -y causal-conv1d
+```
+
+> 这些优化不改变训练质量；数据质量、超参、epoch、评测集才是效果的主要来源。先跑通基线，再按 `s/it` 对比是否值得保留。
+
 ### 5.5 评测、导出与保存
 
 - 评测/导出在 TrainBench 页面或 `swift eval`/`swift export`（参数以当前版本为准）；
